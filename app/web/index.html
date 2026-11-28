@@ -35,7 +35,7 @@ textarea{width:100%;height:90px;font:12px Consolas,monospace}
 #jogos{max-height:150px;overflow:auto;border:1px solid var(--bd);border-radius:6px;width:100%}
 #jogos div{padding:4px 8px;cursor:pointer;border-bottom:1px solid var(--bd)}#jogos div:hover{background:var(--card2)}
 main{display:flex;flex-wrap:wrap;gap:16px;padding:10px 16px;align-items:flex-start}   /* se faltar largura, os blocos descem para baixo */
-#col-esq{flex:0 0 auto}
+#col-esq{flex:0 0 auto;max-width:100%}
 #col-lances{flex:0 0 var(--wl,220px);width:var(--wl,220px);position:sticky;top:6px;max-height:calc(100vh - 12px);overflow:auto}
 #col-lances .lances{max-height:calc(100vh - 150px)}
 #col-lances .par-l{grid-template-columns:28px 1fr 1fr}
@@ -109,7 +109,7 @@ details.cfg summary{cursor:pointer;color:var(--mut);padding:4px 0}
 .cfgg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .cfgg label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
 .bol{display:flex;gap:6px;align-items:center}
-.nav{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:center;margin-top:8px}
 .eng-l{display:grid;grid-template-columns:auto auto 1.1fr 2.2fr 1fr 1.3fr 58px auto;gap:6px;align-items:center;margin:4px 0}
 .eng-l.h{color:var(--mut);font-size:12px}
 .eng-l input[type=text]{width:100%;min-width:0}
@@ -139,7 +139,7 @@ table.lin tr[data-pv]{cursor:pointer}
 #area-tab>.strip,#area-tab>.resultado,#area-tab>.abertura{box-sizing:border-box;width:calc(var(--sq)*8 + 4px);max-width:100%}
 #area-tab>.abertura{text-align:center}
 .pd{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #888}.pd.bl{background:#f2f2f2}.pd.pr{background:#222}
-.vez{color:var(--ac);font-size:12px;font-weight:700}.vez i{display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;margin-right:4px;vertical-align:-1px}.clk{margin-left:auto;font-family:Consolas,monospace;background:var(--bg2);border:1px solid var(--bd);border-radius:5px;padding:1px 8px}.slot.velho{opacity:.35}.clk.corre{border-color:var(--ac);color:var(--ac);font-weight:700}
+.vez{color:var(--ac);font-size:12px;font-weight:700}.vez i{display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;margin-right:4px;vertical-align:-1px}.clk{margin-left:auto;font-family:Consolas,monospace;background:var(--bg2);border:1px solid var(--bd);border-radius:5px;padding:1px 8px}.tam{display:inline-flex;gap:2px}.tam button{min-width:32px}#n-tam{min-width:56px}.slot.velho{opacity:.35}.clk.corre{border-color:var(--ac);color:var(--ac);font-weight:700}
 .sinal{position:absolute;right:2px;top:2px;z-index:4;min-width:calc(var(--sq)*.3);height:calc(var(--sq)*.3);border-radius:50%;color:#fff;font:700 calc(var(--sq)*.17)/1 "Segoe UI";display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;box-shadow:0 0 0 1px #0008;padding:0}
 .sinal svg{display:block;width:62%;height:62%}   /* o "+" do xeque é desenhado: a fonte o deixava fora do centro do círculo */
 .lances .m{display:inline-flex;align-items:center;gap:1px}
@@ -356,7 +356,7 @@ html[data-tema="claro"] .janela{box-shadow:0 16px 48px #0003}
 <div class="janela" id="jan-sobre" hidden><div class="jan-tit"><span>Sobre o Chesslyst</span><button class="jan-x" title="Fechar (Esc)">✕</button></div><div class="jan-corpo"><div class="sobre">
   <h2>Chesslyst</h2>
   <p class="mut">Chance de acerto no xadrez</p>
-  <div class="kv"><span class="k">Versão</span><div class="v">0.3.5</div></div>
+  <div class="kv"><span class="k">Versão</span><div class="v">0.3.6</div></div>
   <div class="kv"><span class="k">Desenvolvedor</span><div class="v">Víctor Chaves Santos</div></div>
   <div class="kv"><span class="k">Desenvolvido com</span><div class="v">Claude (Anthropic)</div></div>
   <div class="kv"><span class="k">Modelo</span><div class="v">Claude Sonnet 5.5</div></div>
@@ -399,7 +399,7 @@ html[data-tema="claro"] .janela{box-shadow:0 16px 48px #0003}
     <div id="resultado" class="resultado" hidden></div>
     <div id="abertura" class="abertura" hidden></div>
     <div class="nav">
-      <button id="n-ini">⏮</button><button id="n-ant">◀</button><button id="n-prox">▶</button><button id="n-fim">⏭</button><button id="n-flip" title="Virar o tabuleiro (tecla F)">⇅ Virar</button>
+      <button id="n-ini">⏮</button><button id="n-ant">◀</button><button id="n-prox">▶</button><button id="n-fim">⏭</button><button id="n-flip" title="Virar o tabuleiro (tecla F)">⇅ Virar</button><span class="tam"><button id="n-menor" title="Diminuir o tabuleiro">−</button><button id="n-tam" title="Voltar ao tamanho automático">100%</button><button id="n-maior" title="Aumentar o tabuleiro">+</button></span>
       <label class="bol"><input type="checkbox" id="seguir" checked> Lance mais recente</label>
       <label class="bol" title="Som ao passar os lances e ao chegar um lance novo ao vivo"><input type="checkbox" id="seguir-som"> Som</label>
     </div>
@@ -440,7 +440,7 @@ const BARRAS=['engine','posicao','material','acerto','jogada'];
 const BARRAS4=['engine','posicao','acerto','jogada'];
 const CLS_COR={brilhante:'#1abc9c',melhor:'#27ae60',excelente:'#2ecc71',bom:'#8bc34a',imprecisao:'#f1c40f',erro:'#e67e22',grave:'#e74c3c'};
 const BANDA_COR=v=>`hsl(${Math.round(v*1.2)},70%,48%)`;
-const DEF={peca:'classico',tema:'madeira',clara:'#f0d9b5',escura:'#b58863',layout:'dois',slots:{engine:'esq',posicao:'esq',material:'off',acerto:'dir',jogada:'dir'},varSep:false,ver:8,fixo:true,fixaLinhas:false,completa:false,cProp:50,lProp:50,temaUi:'escuro',cav:'todos',sqAuto:true,wLances:220,wBlocos:0,blocos:{},colapsados:{},neutros:false,local:{interp:'lat',pos:'lat',lances:'col',graf:'lat',linhas:'lat'},fixo:false,gAberto:{},linhas:'lateral',flip:false,
+const DEF={peca:'classico',tema:'madeira',clara:'#f0d9b5',escura:'#b58863',layout:'dois',slots:{engine:'esq',posicao:'esq',material:'off',acerto:'dir',jogada:'dir'},varSep:false,ver:8,fixo:true,fixaLinhas:false,completa:false,cProp:50,lProp:50,temaUi:'escuro',cav:'todos',sqAuto:true,escala:1,wLances:220,wBlocos:0,blocos:{},colapsados:{},neutros:false,local:{interp:'lat',pos:'lat',lances:'col',graf:'lat',linhas:'lat'},fixo:false,gAberto:{},linhas:'lateral',flip:false,
   sq:Math.max(40,Math.min(76,Math.floor((innerHeight-250)/8))),seta:true,coord:true,depth:14,som:true,notif:false};
 const SALVO=JSON.parse(localStorage.getItem('indiceCfg')||'{}');
 let cfg=Object.assign({},DEF,SALVO);
@@ -497,6 +497,23 @@ function iniciaCfg(){
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function temaEfetivo(){return cfg.temaUi==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'claro':'escuro'):cfg.temaUi}
 function aplicaTema(){document.documentElement.dataset.tema=temaEfetivo();const b=$('#b-tema');if(b)b.textContent=temaEfetivo()==='claro'?'☾':'☀'}
+const comEscala=sq=>Math.max(18,Math.round(sq*(cfg.escala||1)));
+/* o maior tamanho de casa com que o tabuleiro e as barras ainda cabem na janela, na largura e na altura */
+function cabeNaJanela(){
+  const n=sl=>BARRAS.filter(b=>cfg.slots[b]===sl).length;
+  const larg=document.documentElement.clientWidth-34-((n('esq')+n('dir'))*50+36),alt=innerHeight-90-(n('topo')+n('base'))*36;
+  return Math.max(18,Math.floor(Math.min(larg,alt)/8));
+}
+const sqNaTela=()=>Math.min(cfg.sq,cabeNaJanela());   // vale também para o tamanho manual: o escolhido fica guardado, a tela mostra o que cabe
+function poeTamanho(){
+  document.documentElement.style.setProperty('--sq',sqNaTela()+'px');document.documentElement.style.setProperty('--wl',cfg.wLances+'px');
+  const b=$('#n-tam');if(b)b.textContent=cfg.sqAuto?Math.round((cfg.escala||1)*100)+'%':'Auto';
+}
+function mudaTamanho(passo){   // − e +: percentual sobre o tamanho automático, que continua acompanhando a janela
+  const atual=sqNaTela();
+  if(!cfg.sqAuto){cfg.escala=1;cfg.sqAuto=true;autoTamanho();cfg.escala=Math.round(atual/cfg.sq*10)/10}   // vindo do manual: parte do tamanho que está na tela
+  cfg.escala=Math.min(1.4,Math.max(.5,Math.round((cfg.escala+passo)*10)/10));$('#c-sqauto').checked=true;aplica();
+}
 function autoTamanho(){
   const n=sl=>BARRAS.filter(b=>cfg.slots[b]===sl).length;
   const wBarras=(n('esq')+n('dir'))*50+36,hBarras=(n('topo')+n('base'))*36;
@@ -505,7 +522,7 @@ function autoTamanho(){
   if(efetivaCompleta()){   // visão completa: o tabuleiro ocupa no máximo ~40% da largura e cabe na altura que sobra abaixo do cabeçalho
     const topo=$('main').getBoundingClientRect().top+scrollY,hDisp=innerHeight-topo-14-(2*30+44+hBarras);
     const resto=innerWidth-32-colLances-48,wDisp=Math.min(resto*0.5,resto-500)-wBarras;   // tabuleiro até metade do que sobra, deixando ≥ 500px para os blocos
-    cfg.sq=Math.max(30,Math.min(110,Math.floor(Math.min(hDisp/8,wDisp/8))));const e=$('#c-sq');if(e)e.value=cfg.sq;return}
+    cfg.sq=comEscala(Math.max(30,Math.min(110,Math.floor(Math.min(hDisp/8,wDisp/8)))));const e=$('#c-sq');if(e)e.value=cfg.sq;return}
   const hExtra=2*30+44+(cfg.fixo?24:130);                          // faixas dos jogadores + navegação (+ cabeçalho/fonte quando a página rola)
   const porAltura=(innerHeight-hExtra-hBarras)/8;
   const larg=innerWidth-32;
@@ -513,7 +530,7 @@ function autoTamanho(){
   const comLances=(larg-colLances-wBarras-16)/8;
   const semBlocos=comLances>=52?comLances:(larg-wBarras)/8;           // janela estreita: os blocos descem; se a coluna de lances também descer, o tabuleiro usa a largura toda
   const porLargura=(comBlocosAoLado>=52)?comBlocosAoLado:semBlocos;
-  cfg.sq=Math.max(34,Math.min(130,Math.floor(Math.min(porAltura,porLargura))));
+  cfg.sq=comEscala(Math.max(34,Math.min(130,Math.floor(Math.min(porAltura,porLargura)))));
   const el=$('#c-sq');if(el)el.value=cfg.sq;
 }
 function quebra(){const m=$('main'),l=$('#lateral'),c=$('#col-lances'),e=$('#col-esq');if(!m||!l||!c||!e)return;
@@ -536,7 +553,7 @@ function defineModo(modo){   // 'normal' (tabuleiro fixo, o padrão) | 'completa
 function aplica(){
   aplicaTema();aplicaModo();
   if(cfg.sqAuto)autoTamanho();
-  document.documentElement.style.setProperty('--sq',cfg.sq+'px');document.documentElement.style.setProperty('--wl',cfg.wLances+'px');
+  poeTamanho();
   $('#lateral').style.flex=cfg.wBlocos>0?`0 0 ${cfg.wBlocos}px`:'';
   document.documentElement.style.setProperty('--clara',cfg.clara);document.documentElement.style.setProperty('--escura',cfg.escura);
   save();desenha();requestAnimationFrame(quebra);
@@ -987,7 +1004,7 @@ function desenhaVar2(){
   const c=$('#var-card');if(!V2){c.hidden=true;return}c.hidden=false;
   $('#var-tit').textContent=t('Variante')+(V2.eng?' · '+V2.eng:'');
   $('#var2-info').innerHTML=`<b>${pvTxt(V2.fen0,V2.pv.slice(0,V2.k)).trim()||t('(posição de partida da variante)')}</b> <span class="mut">· ${t('passo {k}/{n}',{k:V2.k,n:V2.pv.length})}</span>`;
-  const el=$('#tab2');el.style.setProperty('--sq',Math.max(30,Math.round(cfg.sq*0.62))+'px');
+  const el=$('#tab2');el.style.setProperty('--sq',Math.max(22,Math.round(sqNaTela()*0.62))+'px');
   const uv=V2.k>0?V2.ucis[V2.k-1]:null;
   pintaTab(el,V2.fens[V2.k],uv?[uv.slice(0,2),uv.slice(2,4)]:[],null,'','seta2',cavDe(V2));
   if(V2.ucis[V2.k])seta(V2.ucis[V2.k],SETA_COR,$('#seta2'));
@@ -1214,6 +1231,8 @@ $('#b-busca').onclick=listaTour;$('#sel-tour').onchange=listaRodadas;$('#sel-rod
 /* ---------- navegação ---------- */
 $('#n-ini').onclick=()=>{$('#seguir').checked=false;vai(0)};$('#n-ant').onclick=()=>{$('#seguir').checked=false;vai(S.cur-1)};
 $('#n-flip').onclick=()=>{cfg.flip=!cfg.flip;$('#c-flip').checked=cfg.flip;aplica()};
+$('#n-menor').onclick=()=>mudaTamanho(-.1);$('#n-maior').onclick=()=>mudaTamanho(.1);
+$('#n-tam').onclick=()=>{cfg.escala=1;cfg.sqAuto=true;$('#c-sqauto').checked=true;aplica()};
 $('#var2-flip').onclick=()=>{cfg.flip=!cfg.flip;$('#c-flip').checked=cfg.flip;aplica()};
 $('#var2-fecha').onclick=()=>{V2=null;foco2=false;desenha()};
 $('#v2-ini').onclick=()=>passoV2(0,0);$('#v2-ant').onclick=()=>passoV2(-1);$('#v2-prox').onclick=()=>passoV2(1);$('#v2-fim').onclick=()=>passoV2(0,V2?V2.pv.length:0);
@@ -1337,14 +1356,14 @@ function arrasta(sel,mover){
   const d=$(sel);let raf=0;
   d.addEventListener('pointerdown',e=>{try{d.setPointerCapture(e.pointerId)}catch(x){}d.classList.add('on');e.preventDefault()});
   d.addEventListener('pointermove',e=>{if(!d.classList.contains('on'))return;const x=e.clientX;cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{mover(x);
-    document.documentElement.style.setProperty('--sq',cfg.sq+'px');document.documentElement.style.setProperty('--wl',cfg.wLances+'px');requestAnimationFrame(quebra)})});
+    poeTamanho();requestAnimationFrame(quebra)})});
   d.addEventListener('pointerup',()=>{d.classList.remove('on');aplica()});
 }
 arrasta('#div-tab',x=>{   // tabuleiro: a largura da coluna dele vai até o divisor
   const n=sl=>BARRAS.filter(b=>cfg.slots[b]===sl).length,wBarras=(n('esq')+n('dir'))*50+36;
   cfg.sq=Math.max(30,Math.min(130,Math.round((x-$('#col-esq').getBoundingClientRect().left-wBarras)/8)));cfg.sqAuto=false;$('#c-sqauto').checked=false;$('#c-sq').value=cfg.sq});
 arrasta('#div-bl',x=>{cfg.wLances=Math.max(150,Math.min(420,Math.round(x-$('#col-lances').getBoundingClientRect().left)));$('#c-wl').value=cfg.wLances});
-let rz=null;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(cfg.sqAuto||efetivaCompleta())aplica();else quebra()},150)});   // tabuleiro acompanha o tamanho da janela
+let rz=null;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(aplica,150)});   // o tabuleiro acompanha o tamanho da janela (o manual só diminui para caber)
 carregaInicial();
 </script>
 <script src="relatorio.js"></script>

@@ -197,6 +197,7 @@ window.EN_DICT = {
   'ainda em análise: abre sozinho quando ficar pronto': 'still being analyzed: opens by itself when ready',
   '● vez': '● to move',
   'tempo no relógio antes do último lance dessa cor': 'time on the clock before that side’s last move',
+  'Diminuir o tabuleiro': 'Make the board smaller', 'Aumentar o tabuleiro': 'Make the board larger', 'Voltar ao tamanho automático': 'Back to automatic size',
   'relógio atual, pelos dados do Lichess (pode ter alguns segundos de diferença)': 'current clock, from Lichess data (may differ by a few seconds)',
   /* ---- progresso e avisos ---- */
   'Analisando posição {a} de {b}': 'Analyzing position {a} of {b}',

@@ -102,6 +102,12 @@ def troca_igual(board, move, passos):
     return VAL.get(capturada) is not None and VAL.get(capturada) == VAL.get(board.piece_type_at(move.from_square))
 
 
+def eh_troca(board, move, seq):
+    """Troca: retomada de mesmo valor na mesma casa, ou uma captura respondida por outra que deixa o material como estava."""
+    passos = seq["passos"]
+    return troca_igual(board, move, passos) or (board.is_capture(move) and seq["liquido"] == 0 and len(passos) > 1 and passos[1]["cap"])
+
+
 def completar_troca(board, pv, tomada):
     """Troca em andamento: o adversário acabou de capturar e a linha da engine retoma naquela casa (de imediato, ou depois de
     um xeque intermediário). -> (tabuleiro com a troca completada, lances da engine usados) ou None.
@@ -366,7 +372,7 @@ def _justifica(board, linha, tomada=None):
     if e_retomada(board, linha["uci"], tomada): return T("pq.j_retoma", s=chess.square_name(mv.to_square))
     if board.is_castling(mv): return T("pq.j_roque")
     if board.is_capture(mv):
-        recaptura = troca_igual(board, mv, seq["passos"]) or (seq["liquido"] <= 0 and len(seq["passos"]) > 1 and seq["passos"][1]["cap"])
+        recaptura = eh_troca(board, mv, seq)
         p = _n_peca(chess.PAWN if board.is_en_passant(mv) else board.piece_type_at(mv.to_square), 1)
         return T("pq.j_troca" if recaptura else "pq.j_captura", p=p)
     y = _ideias(board, mv)
@@ -415,6 +421,14 @@ def _ideia(board, melhor, seq_b, mate_b, net_j, eval_antes, permitiu_mate=False,
     except ValueError:
         pass
     return T("x.i_vant") if eval_antes >= 60 else (T("x.i_seg") if eval_antes <= 40 else T("x.i_eq"))
+
+
+def _ameaca_real(board):
+    """Há peça que quem joga precisa salvar, ou pode ganhar sem levar mate em seguida?"""
+    from .posicional import destaques, captura_boa
+    for casa, lado, *_ in destaques(board, "pecas_em_risco")["casas"]:
+        if (lado == "B") == board.turn or captura_boa(board, chess.parse_square(casa)): return True
+    return False
 
 
 def _em_risco(board, cor):
@@ -704,7 +718,7 @@ def explicar_porque(raw, pos, ap=None):
         # 4) peças em risco na posição: tática
         if ap and not board.is_capture(chess.Move.from_uci(ln["uci"])):     # numa troca em andamento a frase não ajuda
             risco = next((i for g in ap["grupos"] for i in g["itens"] if i["chave"] == "pecas_em_risco"), None)
-            if risco and abs(risco["cp"]) >= 50: out.append(T("pq.risco"))
+            if risco and abs(risco["cp"]) >= 50 and _ameaca_real(board): out.append(T("pq.risco"))
     except Exception:
         pass
     return out[:4]
@@ -750,7 +764,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
             return _r(info, "retoma", T("x.retoma", s=chess.square_name(move.to_square)))
         if board.is_capture(move):
             alvo = _n_peca(chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square), 1)
-            if troca_igual(board, move, jog["passos"]): return _r(info, "troca", T("x.troca", p=alvo))
+            if eh_troca(board, move, jog): return _r(info, "troca", T("x.troca", p=alvo))
             return _r(info, "captura", T("x.captura", p=alvo))
         if board.gives_check(move): return _r(info, "xeque", T("x.xeque"))
         ef = _efeito(board, move)
@@ -774,8 +788,13 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
     elif not ef:
         pz = _motivo_posicional(board, move)
         if pz and pz[2]: ef = ("pz_" + pz[0], pz[1], True)
-    if troca_igual(board, move, jog["passos"]):                # diz o que o lance é, antes de qualquer efeito posicional
-        ef = ("troca", T("x.troca", p=_n_peca(board.piece_type_at(move.to_square) or chess.PAWN, 1)), True)
+    if board.is_capture(move):                                 # diz o que o lance é, antes de qualquer efeito posicional
+        alvo = _n_peca(board.piece_type_at(move.to_square) or chess.PAWN, 1)
+        if e_retomada(board, raw["uci"], tomada): ef = ("retoma", T("x.retoma", s=chess.square_name(move.to_square)), True)
+        elif eh_troca(board, move, jog): ef = ("troca", T("x.troca", p=alvo), True)
+        else: ef = ("captura", T("x.captura", p=alvo), True)
+    elif board.gives_check(move) and not y:
+        ef = ("xeque", T("x.xeque"), True)
     if cid == "excelente":
         igual = eval_antes - eval_depois <= 0.5                 # não é o 1º da engine, mas vale o mesmo
         if e_retomada(board, raw["uci"], tomada): ef = ("retoma", T("x.retoma", s=chess.square_name(move.to_square)), True)

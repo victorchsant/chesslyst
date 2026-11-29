@@ -249,6 +249,7 @@ def _foco_rei(rows, fens, a, b):
     for i in range(a, min(b + 1, len(fens))):
         tab = chess.Board(fens[i])
         if tab.is_check(): xeques[not tab.turn] += 1
+        if i < len(rows) and (rows[i].get("troca") or {}).get("tipo") == "troca": continue
         for c in (True, False):
             p = _pressao(tab, c)
             if melhor is None or p[0] > melhor[0][0]: melhor = (p, c, i, tab)

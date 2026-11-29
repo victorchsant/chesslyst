@@ -194,7 +194,8 @@ def _par_reflexao(rows, fens, i):
     html = T("lv.refletiu", x=x, l=_lado(r["side"] == "B"), t=fmt_tempo(r["tempo_gasto"]))
     setas = [[r["uci"][:2], r["uci"][2:4], COR[t.turn]]]
     if melhor and melhor["uci"] != r["uci"]:
-        html += " " + T("lv.refletiu_outro", m=_mlance(t, chess.Move.from_uci(melhor["uci"]), melhor["san"]))
+        chave = "lv.refletiu_quase" if r.get("jogada_classe_id") == "excelente" else "lv.refletiu_outro"   # quase igual não é "preferia outro"
+        html += " " + T(chave, m=_mlance(t, chess.Move.from_uci(melhor["uci"]), melhor["san"]))
         setas.append([melhor["uci"][:2], melhor["uci"][2:4], BOA])
     else:
         html += " " + T("lv.refletiu_igual")

@@ -130,6 +130,7 @@ TXT = {
     "lv.r_relogio": ("No relógio", "On the clock"),
     "lv.refletiu": ("Antes de {x}, as {l} pensaram {t}.", "Before {x}, {l} thought for {t}."),
     "lv.refletiu_igual": ("O lance escolhido era o preferido da engine.", "The move chosen was the engine's first choice."),
+    "lv.refletiu_quase": ("O lance escolhido ficou muito perto do preferido da engine, {m}.", "The move chosen was very close to the engine's first choice, {m}."),
     "lv.refletiu_outro": ("A engine preferia {m}.", "The engine preferred {m}."),
     "lv.fio_relogio": ("Maior reflexão: {x}, em que as {l} pensaram {t}.", "Longest think: {x}, where {l} spent {t}."),
     "lv.troca_aberta": ("A troca em {s} se completa no lance seguinte.", "The exchange on {s} is completed on the next move."),

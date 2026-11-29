@@ -356,7 +356,7 @@ html[data-tema="claro"] .janela{box-shadow:0 16px 48px #0003}
 <div class="janela" id="jan-sobre" hidden><div class="jan-tit"><span>Sobre o Chesslyst</span><button class="jan-x" title="Fechar (Esc)">✕</button></div><div class="jan-corpo"><div class="sobre">
   <h2>Chesslyst</h2>
   <p class="mut">Chance de acerto no xadrez</p>
-  <div class="kv"><span class="k">Versão</span><div class="v">0.3.6</div></div>
+  <div class="kv"><span class="k">Versão</span><div class="v">0.3.7</div></div>
   <div class="kv"><span class="k">Desenvolvedor</span><div class="v">Víctor Chaves Santos</div></div>
   <div class="kv"><span class="k">Desenvolvido com</span><div class="v">Claude (Anthropic)</div></div>
   <div class="kv"><span class="k">Modelo</span><div class="v">Claude Sonnet 5.5</div></div>
@@ -497,7 +497,7 @@ function iniciaCfg(){
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function temaEfetivo(){return cfg.temaUi==='auto'?(matchMedia('(prefers-color-scheme: light)').matches?'claro':'escuro'):cfg.temaUi}
 function aplicaTema(){document.documentElement.dataset.tema=temaEfetivo();const b=$('#b-tema');if(b)b.textContent=temaEfetivo()==='claro'?'☾':'☀'}
-const comEscala=sq=>Math.max(18,Math.round(sq*(cfg.escala||1)));
+const comEscala=sq=>Math.max(18,Math.round(Math.min(sq,cabeNaJanela())*(cfg.escala||1)));   // a porcentagem parte do que cabe: cada clique aparece
 /* o maior tamanho de casa com que o tabuleiro e as barras ainda cabem na janela, na largura e na altura */
 function cabeNaJanela(){
   const n=sl=>BARRAS.filter(b=>cfg.slots[b]===sl).length;

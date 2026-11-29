@@ -583,6 +583,20 @@ def destaques(b: chess.Board, chaves):
     return dict(casas=casas, setas=setas)
 
 
+def captura_boa(b: chess.Board, sq) -> bool:
+    """Quem tem a vez consegue capturar em `sq` sem levar mate no lance seguinte? (Em xeque, só contam as capturas que respondem a ele.)"""
+    for m in b.legal_moves:
+        if m.to_square != sq: continue
+        t = b.copy(stack=False); t.push(m)
+        mate = False
+        for r in list(t.legal_moves):
+            if t.gives_check(r):
+                t.push(r); mate = t.is_checkmate(); t.pop()
+                if mate: break
+        if not mate: return True
+    return False
+
+
 def texto_debilidades(b: chess.Board) -> str:
     """Quem tem mais debilidades (casas fracas e peças expostas) e se o adversário já as aproveita. Vazio quando não há diferença clara.
     Casas e peças saem em negrito e são marcadas no tabuleiro ao passar o mouse."""
@@ -592,7 +606,8 @@ def texto_debilidades(b: chess.Board) -> str:
     for c in (chess.WHITE, chess.BLACK):
         lado = "B" if c else "P"
         fracas = [chess.parse_square(x[0]) for x in casas if x[1] == lado and x[2] == "tinta"]
-        expostas = [chess.parse_square(x[0]) for x in risco if x[1] == lado and c != b.turn]   # quem joga agora pode salvar a peça: não conta
+        expostas = [chess.parse_square(x[0]) for x in risco if x[1] == lado and c != b.turn   # quem joga agora pode salvar a peça: não conta
+                    and captura_boa(b, chess.parse_square(x[0]))]
         ocupa = [sq for sq in fracas if (p := b.piece_at(sq)) and p.color != c and p.piece_type in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)]
         controla = []
         for sq in fracas:

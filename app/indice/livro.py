@@ -319,7 +319,8 @@ def _linha_momento(rows, fens, m, antes, tem_variante, fase, pensadas=()):
     falha = (crit or {}).get("falha")
     if crit: principal.append(crit["texto"].replace(" " + falha["texto"], "") if falha else crit["texto"])
     if r.get("jogada_texto") and (not crit or (crit["tipo"] == "unico" and not crit.get("achou"))): principal.append(r["jogada_texto"])
-    if not crit and r.get("avaliacao_texto"): principal.append(r["avaliacao_texto"])
+    if not crit and i + 1 < len(rows) and r.get("engine_cp") is not None and rows[i + 1].get("engine_cp") is not None:
+        principal.append(T("lv.aval_mudou", a=_aval(r), b=_aval(rows[i + 1])))
     variantes_no_texto = []
     if principal:
         texto, variantes_no_texto = _separa_linhas(" ".join(principal), r, m["fen"])

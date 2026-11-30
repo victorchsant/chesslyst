@@ -634,7 +634,7 @@ def _motivo_posicional(board, move, limiar=8.0):
 def _fmt_av(cp, mate):
     """Avaliação para o texto: '+1,2' ou 'mate em 3'."""
     if mate is not None: return T("x.mate_em", n=abs(mate)) if mate > 0 else "−" + T("x.mate_em", n=abs(mate))
-    return ("+" if cp >= 0 else "−") + _num(abs(cp) / 100)
+    return ("+" if cp > -5 else "−") + _num(abs(cp) / 100)
 
 
 def explicar_subida(prev, raw):
@@ -705,7 +705,8 @@ def explicar_porque(raw, pos, ap=None):
             primeiro = next((k for k, p in enumerate(seq["passos"]) if p["meu"] and p["cap"]), None)
             if not (mate is not None and mate > 0) and seq["liquido"] >= 1.5 and seq["ganhou"] and primeiro is not None \
                     and _vale(board, ln) and not e_retomada(board, ln["uci"], tomada):
-                out.append(T("pq.ganha", m=san, p=_por(seq["ganhou"], seq["perdeu"]), n=primeiro // 2 + 1, v=P(primeiro // 2 + 1, "w.lances"),
+                quantos_lances = max(primeiro // 2 + 1, (_ate_o_saldo(seq) + 1) // 2)
+                out.append(T("pq.ganha", m=san, p=_por(seq["ganhou"], seq["perdeu"]), n=quantos_lances, v=P(quantos_lances, "w.lances"),
                              l=_notacao(board, ln.get("pv_uci"), max(primeiro + 2, _ate_o_saldo(seq)))))
             elif not em_teoria or _justifica(board, ln, tomada):
                 out.append(T("pq.ideia", i=_linha_engine(board, ln, tomada)))
@@ -779,7 +780,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
     permitiu = (mate_j is not None and mate_j < 0) or bool(jog["passos"] and _mate_contra(board, raw["pv_jogado"]))
     perdeu_mate = mate_b is not None and mate_b > 0 and (mate_j is None or mate_j <= 0)
     ideia = "" if perdeu_mate and not permitiu else _ideia(board, melhor, best if ganho_confirmado else dict(best, liquido=0, ganhou=[]),
-                                                          mate_b, net_j, eval_antes, permitiu, tomada)
+                                                          mate_b, net_j if perda_confirmada else 0, eval_antes, permitiu, tomada)
     melhor_era = T("x.melhor_era", m=san_melhor, i=ideia)
     ef = _efeito(board, move)
     ef = ef if ef and ef[2] else None
@@ -842,7 +843,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
         elif pz and not pz[2]: k, causa = "piorou+pz_" + pz[0], T("x.piorou_mob", e=pz[1])
         else: k, causa = "piorou", T("x.piorou")
     if k in ("perdeu", "perdeu_troca") and idx_perda is not None and idx_perda >= 3:      # perda que não vem logo: diz em quantos lances
-        causa = T("x.perde_em", p=_por(jog["perdeu"], jog["ganhou"]), n=(idx_perda + 1) // 2)
+        causa = T("x.perde_em", p=_por(jog["perdeu"], jog["ganhou"]), n=max((idx_perda + 1) // 2, _ate_o_saldo(jog) // 2))
     prova = ""                                  # a variante que sustenta a causa, quando ela é longa
     if k in ("perdeu", "perdeu_troca"): prova = _linha_longa(board, jog)
     elif k == "permitiu_mate": prova = _linha_do_mate(board, raw["pv_jogado"])
@@ -891,8 +892,12 @@ def explicar_avaliacao(raw, info=None):
     if sobra and sobra[0] == (fav == chess.WHITE):
         causa, k = T("a.c_apos", s=_notacao(board, feita[1], len(feita[1])), l=quem, d=sobra[1]), "material"
     elif liquido >= 1.5 and ganhou and abs(cp) >= 100:
-        # primeiro lance da variante em que o favorecido captura uma dessas peças
-        quando = next((i for i, p in enumerate(seq["passos"]) if p["cap"] in ganhou and p["meu"] == do_lado), len(seq["passos"]))
+        # o lance da variante em que o favorecido completa as capturas anunciadas ("três peões" só quando cai o terceiro)
+        falta, quando = Counter(ganhou), len(seq["passos"])
+        for i, p in enumerate(seq["passos"]):
+            if p["meu"] == do_lado and falta[p["cap"]] > 0:
+                falta[p["cap"]] -= 1
+                if not +falta: quando = i; break
         causa, k = T("a.c_perde", l=outro, p=_por(ganhou, entregou), w=_quando(quando)), "perde_material"
     else:
         feita = posicao_resolvida(board, L[0], raw.get("tomada"))

@@ -11,7 +11,7 @@ relevância (0 a 100) calculada sobre a posição; só os mais relevantes entram
 from __future__ import annotations
 import chess
 from .core import win_pct
-from .explica import _mlance, _seq, _ideias, _lista, _linha_longa, _linha_do_mate, _vale, _por
+from .explica import _mlance, _seq, _ideias, _lista, _linha_longa, _linha_do_mate, _vale, _por, _fmt_av
 from .posicional import (mc, CENTRO, VAL, peoes_passados, peoes_isolados, peoes_dobrados, ilhas, cavalos, cavalo_mal,
                          bispos_maus, pecas_desprotegidas, destaques, _raiox, _fuga, _PESO_ATQ, _NOME_PT, _NOME_EN)
 from .i18n import T, P, lang
@@ -107,7 +107,7 @@ def _soltas(b, c):
     for s in pecas_desprotegidas(b, c):
         if b.piece_type_at(s) == chess.PAWN: continue
         (atacadas if b.attackers(not c, s) else soltas).append(s)
-    return atacadas, [s for s in soltas if s not in MENORES_EM_CASA[c] and b.piece_type_at(s) != chess.ROOK]
+    return atacadas, [s for s in soltas if s not in MENORES_EM_CASA[c] and b.piece_type_at(s) not in (chess.ROOK, chess.QUEEN)]
 
 
 def _pressao(b, c):
@@ -300,7 +300,7 @@ def _foco_rei_final(b):
         k = b.king(c); d[c] = dist(k)
         mov = len(_fuga(b, k, c))
         perto = [s for s in b.pieces(chess.PAWN, c) | b.pieces(chess.PAWN, not c) if chess.square_distance(k, s) <= 2]
-        frases.append(T("fc.reif_lado", l=_cap(_lado(c)), k=mc(chess.square_name(k), [chess.square_name(k)], _L(c)), m=mov, c=P(mov, "pos.casa_livre"), n=len(perto)))
+        frases.append(T("fc.reif_lado", l=_cap(_lado(c)), k=mc(chess.square_name(k), [chess.square_name(k)], _L(c)), m=mov, c=P(mov, "pos.casa_livre"), n=len(perto), pe=P(len(perto), "fc.peao")))
     if abs(d[True] - d[False]) >= 1: frases.append(T("fc.reif_ativo", l=_lado(d[True] < d[False])))
     livres = [_tinta(x, _L(c)) for c in (True, False) for x in _fuga(b, b.king(c), c)]
     return _foco("rei_final", 66 + 8 * abs(d[True] - d[False]), frases, [(b.king(c), c) for c in (True, False)], extra=livres)
@@ -364,6 +364,19 @@ def focos(rows, fens, fase, a, b, maximo=3):
     return L[:maximo]
 
 
+def _erro_decisivo(rows, venc):
+    """O erro de quem perdeu que tirou a partida do equilíbrio (menos de 1,0 para 1,0 ou mais a favor do vencedor), que daí em
+    diante nunca voltou a menos de 1,0. -> índice do lance, ou None."""
+    s = 1 if venc else -1
+    valor = lambda r: s * (100000 if (r.get("engine_mate") or 0) > 0 else -100000 if (r.get("engine_mate") or 0) < 0 else r.get("engine_cp") or 0)
+    for i in range(len(rows) - 1):
+        r = rows[i]
+        if r.get("jogada_classe_id") not in ("erro", "grave") or r.get("side") != ("P" if venc else "B"): continue
+        if r.get("engine_cp") is None or rows[i + 1].get("engine_cp") is None: continue
+        if valor(r) < 100 and all(valor(x) >= 100 for x in rows[i + 1:]): return i
+    return None
+
+
 # ---------------------------------------------------------------- o perfil da partida
 def perfil(rows, fens, lista, resultado):
     """Como a partida se decidiu, em uma ou duas frases. -> (frase das fases, frase do desfecho)"""
@@ -388,6 +401,10 @@ def perfil(rows, fens, lista, resultado):
             chave = "fc.d_golpe" if golpe or mate else "fc.d_virada"
             tab = chess.Board(fens[i])
             des = T(chave, l=_lado(venc), f=T("fc.f_" + fase).lower(), n=tab.fullmove_number)
+        elif (decisivo := _erro_decisivo(rows, venc)) is not None:
+            i = decisivo; tab = chess.Board(fens[i])
+            des = T("fc.d_erro", l=_lado(venc), x=f"{tab.fullmove_number}{'.' if tab.turn else '…'}{rows[i]['move']}",
+                    a=_fmt_av(rows[i]["engine_cp"], None), b=_fmt_av(rows[i + 1]["engine_cp"], None))
         else:
             des = T("fc.d_gradual", l=_lado(venc))
         if mate: des += " " + T("fc.d_mate")

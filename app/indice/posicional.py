@@ -426,12 +426,16 @@ def indice_posicao(b: chess.Board, engine_cp=None):
         lado_b = cp - mat > 0
         grau = T("g.leve") if din < 100 else (T("g.moderada") if din < 200 else (T("g.clara") if din < 350 else T("g.grande")))
         engine_eq = engine_cp is not None and abs(engine_cp) < 40 and din >= 100
-        engine_pouco = not engine_eq and engine_cp is not None and din >= 200 and abs(engine_cp) < 100   # "clara" com a engine vendo pouco
+        engine_contra = not engine_eq and engine_cp is not None and din >= 100 and abs(engine_cp) >= 40 and (engine_cp > 0) != lado_b
+        engine_pouco = not engine_eq and not engine_contra and engine_cp is not None and din >= 200 and abs(engine_cp) < 100   # "clara" com a engine vendo pouco
         lado = T("w.brancas") if lado_b else T("w.pretas")
-        txt = pre + (T("p.trunfos", l=lado) if engine_eq else T("p.trunfos_pouco", l=lado) if engine_pouco else T("p.vant", g=grau, l=lado) + ".")
+        outro = T("w.pretas") if lado_b else T("w.brancas")
+        txt = pre + (T("p.trunfos", l=lado) if engine_eq else T("p.trunfos_contra", l=lado, o=outro) if engine_contra
+                     else T("p.trunfos_pouco", l=lado) if engine_pouco else T("p.vant", g=grau, l=lado) + ".")
         fav = {True: [], False: []}
         for k, v in maiores:
             if abs(v) < 8: continue
+            if k == "rei_zona" and any(q == "seguranca_rei" and (w > 0) == (v > 0) and abs(w) >= 8 for q, w in maiores): continue   # um só "rei mais seguro"
             if k == "pecas_em_risco" and b.turn != (v > 0): continue      # quem tem a peça atacada é quem joga: ainda pode salvá-la
             chave = "torre" if k == "torres" and len(b.pieces(chess.ROOK, v > 0)) == 1 else k
             fav[v > 0].append(mc(T("pf." + chave), None, None, item=k))

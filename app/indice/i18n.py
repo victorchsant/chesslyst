@@ -481,7 +481,7 @@ TXT = {
     'fc.em_abertura': ('na abertura', 'in the opening'), 'fc.em_meio': ('no meio-jogo', 'in the middlegame'), 'fc.em_final': ('no final', 'in the endgame'),
     'fc.d_golpe': ('As {l} venceram num golpe tático {f}, a partir do lance {n}.', '{l} won with a tactical blow {f}, from move {n}.'),
     'fc.d_virada': ('As {l} venceram; a partida se decidiu {f}, a partir do lance {n}.', '{l} won; the game was decided {f}, from move {n}.'),
-    'fc.d_gradual': ('As {l} venceram acumulando vantagem, sem um erro isolado que decidisse.', '{l} won by building up the advantage, with no single deciding mistake.'),
+    'fc.d_gradual': ('As {l} venceram acumulando vantagem.', '{l} won by building up the advantage.'),
     'fc.d_mate': ('A partida terminou em xeque-mate.', 'The game ended in checkmate.'),
     'lv.r_mudou': ('O que mudou', 'What changed'),
     'lv.seq_ate': ('Até a posição', 'Up to the position'),

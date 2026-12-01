@@ -106,7 +106,9 @@ def _soltas(b, c):
     atacadas, soltas = [], []
     for s in pecas_desprotegidas(b, c):
         if b.piece_type_at(s) == chess.PAWN: continue
-        (atacadas if b.attackers(not c, s) else soltas).append(s)
+        if b.attackers(not c, s):
+            if b.turn != c: atacadas.append(s)
+        else: soltas.append(s)
     return atacadas, [s for s in soltas if s not in MENORES_EM_CASA[c] and b.piece_type_at(s) not in (chess.ROOK, chess.QUEEN)]
 
 
@@ -365,15 +367,18 @@ def focos(rows, fens, fase, a, b, maximo=3):
 
 
 def _erro_decisivo(rows, venc):
-    """O erro de quem perdeu que tirou a partida do equilíbrio (menos de 1,0 para 1,0 ou mais a favor do vencedor), que daí em
-    diante nunca voltou a menos de 1,0. -> índice do lance, ou None."""
+    """O erro de quem perdeu que decidiu a partida: feito com ela ainda sem 1,0 de vantagem para o vencedor, melhorou a
+    posição dele em pelo menos 0,6; daí em diante a partida não voltou para perto do equilíbrio (menos de 0,5) e a vantagem
+    chegou a 1,5 ou mais. Não se exige um valor exato logo após o lance: a engine oscila conforme a profundidade.
+    -> índice do lance, ou None."""
     s = 1 if venc else -1
     valor = lambda r: s * (100000 if (r.get("engine_mate") or 0) > 0 else -100000 if (r.get("engine_mate") or 0) < 0 else r.get("engine_cp") or 0)
     for i in range(len(rows) - 1):
         r = rows[i]
         if r.get("jogada_classe_id") not in ("erro", "grave") or r.get("side") != ("P" if venc else "B"): continue
         if r.get("engine_cp") is None or rows[i + 1].get("engine_cp") is None: continue
-        if valor(r) < 100 and all(valor(x) >= 100 for x in rows[i + 1:]): return i
+        depois = [valor(x) for x in rows[i + 1:]]
+        if valor(r) < 100 and depois[0] - valor(r) >= 60 and min(depois) >= 50 and max(depois) >= 150: return i
     return None
 
 
@@ -400,7 +405,7 @@ def perfil(rows, fens, lista, resultado):
             golpe = taticas(rows, fens, max(0, i - 1), i + 3, 1)
             chave = "fc.d_golpe" if golpe or mate else "fc.d_virada"
             tab = chess.Board(fens[i])
-            des = T(chave, l=_lado(venc), f=T("fc.f_" + fase).lower(), n=tab.fullmove_number)
+            des = T(chave, l=_lado(venc), f=T("fc.em_" + fase), n=tab.fullmove_number)
         elif (decisivo := _erro_decisivo(rows, venc)) is not None:
             i = decisivo; tab = chess.Board(fens[i])
             des = T("fc.d_erro", l=_lado(venc), x=f"{tab.fullmove_number}{'.' if tab.turn else '…'}{rows[i]['move']}",

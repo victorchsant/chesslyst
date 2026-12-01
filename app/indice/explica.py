@@ -102,10 +102,35 @@ def troca_igual(board, move, passos):
     return VAL.get(capturada) is not None and VAL.get(capturada) == VAL.get(board.piece_type_at(move.from_square))
 
 
+def entrega(board, move, seq):
+    """O lance captura e é retomado na mesma casa, dando uma peça que vale mais do que a capturada. -> (peça dada, capturada) ou None."""
+    passos = seq["passos"]
+    if not board.is_capture(move) or len(passos) < 2 or not (passos[1]["cap"] and passos[1]["destino"] == move.to_square): return None
+    dada = board.piece_type_at(move.from_square)
+    capturada = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
+    if dada not in VAL or capturada not in VAL or VAL[dada] <= VAL[capturada]: return None
+    saldo = 0                                   # a troca inteira na casa: com outra peça atrás, quem começou retoma e não entrega nada
+    for k, p in enumerate(passos):
+        if not (p["cap"] and p["destino"] == move.to_square): break
+        saldo += VAL.get(p["cap"], 0) * (1 if k % 2 == 0 else -1)
+    if saldo >= 0: return None
+    return dada, capturada
+
+
+def _frase_entrega(chave, par):
+    if par[0] == chess.ROOK and par[1] in (chess.KNIGHT, chess.BISHOP) and chave == "x.entrega":
+        return T("y.qualidade", g=_n_peca(par[1], 1))
+    art = _ART_EN[par[0]] if lang() == "en" else _ART_PT[par[0]][0]
+    return T(chave, p=art, g=_n_peca(par[1], 1))
+
+
 def eh_troca(board, move, seq):
     """Troca: retomada de mesmo valor na mesma casa, ou uma captura respondida por outra que deixa o material como estava."""
     passos = seq["passos"]
-    return troca_igual(board, move, passos) or (board.is_capture(move) and seq["liquido"] == 0 and len(passos) > 1 and passos[1]["cap"])
+    if troca_igual(board, move, passos): return True
+    if not board.is_capture(move) or len(passos) < 2 or not passos[1]["cap"]: return False
+    capturada = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
+    return seq["liquido"] == 0 or passos[1]["cap"] == capturada
 
 
 def completar_troca(board, pv, tomada):
@@ -368,10 +393,11 @@ def _justifica(board, linha, tomada=None):
     mv = chess.Move.from_uci(linha["uci"]); pv = linha.get("pv_uci") or [linha["uci"]]
     if linha.get("mate") is not None and (linha["mate"] > 0) == bool(board.turn): return None   # a avaliação ao lado já diz "mate em N"
     seq = _seq(board, pv, tomada=tomada)
-    if seq["liquido"] >= 1.5 and seq["ganhou"] and _vale(board, linha): return T("pq.j_ganha", p=_por(seq["ganhou"], seq["perdeu"]))
     if e_retomada(board, linha["uci"], tomada): return T("pq.j_retoma", s=chess.square_name(mv.to_square))
+    if seq["liquido"] >= 1.5 and seq["ganhou"] and _vale(board, linha): return T("pq.j_ganha", p=_por(seq["ganhou"], seq["perdeu"]))
     if board.is_castling(mv): return T("pq.j_roque")
     if board.is_capture(mv):
+        if (par := entrega(board, mv, seq)): return _frase_entrega("pq.j_entrega", par)
         recaptura = eh_troca(board, mv, seq)
         p = _n_peca(chess.PAWN if board.is_en_passant(mv) else board.piece_type_at(mv.to_square), 1)
         return T("pq.j_troca" if recaptura else "pq.j_captura", p=p)
@@ -420,7 +446,7 @@ def _ideia(board, melhor, seq_b, mate_b, net_j, eval_antes, permitiu_mate=False,
         if y: return ", " + y[0][2]
     except ValueError:
         pass
-    return T("x.i_vant") if eval_antes >= 60 else (T("x.i_seg") if eval_antes <= 40 else T("x.i_eq"))
+    return T("x.i_vant") if eval_antes >= 54 else (T("x.i_seg") if eval_antes <= 46 else T("x.i_eq"))
 
 
 def _ameaca_real(board):
@@ -525,6 +551,11 @@ def _ideias(board, move):
             add("sai_xeque" if pt == chess.KING else "responde_xeque")
             return out
         to, de = move.to_square, move.from_square
+        if pt == chess.ROOK and board.piece_type_at(to) in (chess.KNIGHT, chess.BISHOP):
+            for volta in [m for m in b2.legal_moves if m.to_square == to]:
+                b3 = b2.copy(stack=False); b3.push(volta)
+                if not any(m.to_square == to for m in b3.legal_moves):      # perde a torre e não retoma
+                    add("qualidade", g=_n_peca(board.piece_type_at(to), 1)); break
         fl = chess.square_file(to); col = _COL[fl]
         captura = board.is_capture(move)
         rel = lambda sq: chess.square_rank(sq) if cor else 7 - chess.square_rank(sq)
@@ -588,7 +619,7 @@ def _ideias(board, move):
             if dc(to) < dc(de): add("rei")
     except Exception:
         return []
-    ordem = ["garfo", "cravada", "dobra", "aberta", "semi", "setima", "posto", "fianchetto", "passado", "quebra", "salva", "protege", "rei"]
+    ordem = ["qualidade", "garfo", "cravada", "dobra", "aberta", "semi", "setima", "posto", "fianchetto", "passado", "quebra", "salva", "protege", "rei"]
     return sorted(out, key=lambda x: ordem.index(x[0]) if x[0] in ordem else 99)   # a ideia mais marcante primeiro
 
 
@@ -765,6 +796,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
             return _r(info, "retoma", T("x.retoma", s=chess.square_name(move.to_square)))
         if board.is_capture(move):
             alvo = _n_peca(chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square), 1)
+            if (par := entrega(board, move, jog)): return _r(info, "entrega", _frase_entrega("x.entrega", par))
             if eh_troca(board, move, jog): return _r(info, "troca", T("x.troca", p=alvo))
             return _r(info, "captura", T("x.captura", p=alvo))
         if board.gives_check(move): return _r(info, "xeque", T("x.xeque"))
@@ -792,6 +824,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
     if board.is_capture(move):                                 # diz o que o lance é, antes de qualquer efeito posicional
         alvo = _n_peca(board.piece_type_at(move.to_square) or chess.PAWN, 1)
         if e_retomada(board, raw["uci"], tomada): ef = ("retoma", T("x.retoma", s=chess.square_name(move.to_square)), True)
+        elif (par := entrega(board, move, jog)): ef = ("entrega", _frase_entrega("x.entrega", par), True)
         elif eh_troca(board, move, jog): ef = ("troca", T("x.troca", p=alvo), True)
         else: ef = ("captura", T("x.captura", p=alvo), True)
     elif board.gives_check(move) and not y:

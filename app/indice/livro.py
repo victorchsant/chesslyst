@@ -25,7 +25,7 @@ MAX_PASSOS_ATE = 10     # quantos lances o passador de um momento mostra antes d
 MIN_TRECHO = 6          # meios-lances: menos que isso entra junto do momento seguinte
 MAX_TRECHO = 24         # um trecho maior é dividido
 MAX_VARIANTES = 3       # diagramas de variante (os momentos que mais custaram)
-FORTES = ["garfo", "cravada", "dobra", "setima", "posto", "passado", "aberta", "semi", "fianchetto", "quebra"]
+FORTES = ["qualidade", "garfo", "cravada", "dobra", "setima", "posto", "passado", "aberta", "semi", "fianchetto", "quebra"]
 BOAS = ("brilhante", "melhor", "excelente")
 FRACAS = ("imprecisao", "erro", "grave")
 SINAIS = {"brilhante": "!!", "imprecisao": "?!", "erro": "?", "grave": "??"}   # "excelente" não leva "!": é um pouco abaixo do melhor
@@ -397,7 +397,7 @@ def _linha_variante(rows, raws, fens, m):
     if corpo: par.append(dict(rotulo=T("lv.r_muda"), html=corpo))
     fecho = T("lv.var_aval", a=_fmt_av(melhor["cp"], melhor["mate"]))
     if r.get("jogado_perda") and r["jogado_perda"] >= 5 and i + 1 < len(rows) and _aval(rows[i + 1]):
-        fecho += " " + T("lv.var_jogado", m=r["move"], a=_aval(rows[i + 1]))
+        fecho += " " + T("lv.var_jogado", m=r["move"], a=(r.get("critico") or {}).get("av_jogado") or _aval(rows[i + 1]))
     par.append(dict(rotulo=T("rel.avaliacao"), html=fecho))
     p = v["passos"][-1]
     seqs = [x for x in (_sequencia(o["titulo"], m["fen"], [q["uci"] for q in o["passos"]], o["cor"]) for o in m["variantes"]) if x]

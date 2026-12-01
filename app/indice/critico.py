@@ -82,7 +82,11 @@ def momento_critico(raw: dict, acerto: float):
     frases = []
     falha_item = None
     if virada:
-        frases.append(T("mc.virada", x=jog_txt, de=T(f"mc.e{e_antes}"), para=T(f"mc.e{e_depois}"), a=a_txt, b=av_jog or T("mc.mate_dado")))
+        def nome(e, cp):
+            if e == 0 and cp is not None and abs(cp) >= 60: return T("mc.e0_leve", l=T("w.brancas") if cp > 0 else T("w.pretas"))
+            return T(f"mc.e{e}")
+        cp_depois = None if jogado[0] is None else jogado[0] * (1 if brancas else -1)
+        frases.append(T("mc.virada", x=jog_txt, de=nome(e_antes, melhor["cp"]), para=nome(e_depois, cp_depois), a=a_txt, b=av_jog or T("mc.mate_dado")))
         frases.append(T("mc.indicado", m=m_txt, j=(": " + just) if just else ""))
         pv = raw.get("pv_jogado") or []
         if len(pv) >= 2:
@@ -107,4 +111,4 @@ def momento_critico(raw: dict, acerto: float):
         elif jog_txt: frases.append(T("mc.jogou", l=lado, x=jog_txt, g=quao_pior(perda)))
     peso = 60 + perda if virada else gap * (1 - acerto / 120) + (8 if achou else 0)
     return dict(tipo="virada" if virada else "unico", titulo=T("mc.t_virada" if virada else "mc.t_unico"),
-                texto=" ".join(frases), peso=round(peso, 1), achou=achou, falha=falha_item)
+                texto=" ".join(frases), peso=round(peso, 1), achou=achou, falha=falha_item, av_jogado=av_jog)

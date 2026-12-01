@@ -597,7 +597,10 @@ def captura_boa(b: chess.Board, sq) -> bool:
             if t.gives_check(r):
                 t.push(r); mate = t.is_checkmate(); t.pop()
                 if mate: break
-        if not mate: return True
+        if mate: continue
+        capturada = _VALOR_TROCA[chess.PAWN if b.is_en_passant(m) else b.piece_type_at(sq)]
+        revide = max((ganho_ao_capturar(t, s, t.turn) for s, p in t.piece_map().items() if p.color != t.turn), default=0)
+        if capturada > revide: return True
     return False
 
 

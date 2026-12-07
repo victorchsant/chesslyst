@@ -14,7 +14,7 @@ import re
 import chess
 from .critico import estado
 from .focos import fases, fase_de, focos
-from .explica import _mlance, _notacao, _fmt_av, _ideias, _minusc, _lista, _material
+from .explica import _mlance, _notacao, _fmt_av, _ideias, _minusc, _lista, _material, _seq
 from .posicional import mc, peoes_passados, peoes_isolados, peoes_dobrados, bispos_maus
 from .i18n import T, lang
 from .relogio import fmt as fmt_tempo
@@ -25,7 +25,7 @@ MAX_PASSOS_ATE = 10     # quantos lances o passador de um momento mostra antes d
 MIN_TRECHO = 6          # meios-lances: menos que isso entra junto do momento seguinte
 MAX_TRECHO = 24         # um trecho maior é dividido
 MAX_VARIANTES = 3       # diagramas de variante (os momentos que mais custaram)
-FORTES = ["qualidade", "garfo", "cravada", "dobra", "setima", "posto", "passado", "aberta", "semi", "fianchetto", "quebra"]
+FORTES = ["qualidade", "devolve", "garfo", "cravada", "dobra", "setima", "posto", "passado", "aberta", "semi", "fianchetto", "quebra"]
 BOAS = ("brilhante", "melhor", "excelente")
 FRACAS = ("imprecisao", "erro", "grave")
 SINAIS = {"brilhante": "!!", "imprecisao": "?!", "erro": "?", "grave": "??"}   # "excelente" não leva "!": é um pouco abaixo do melhor
@@ -182,6 +182,12 @@ def _retoma_anterior(rows, fens, i):
     return antes.is_capture(chess.Move.from_uci(rows[i - 1]["uci"])) and atual.is_capture(chess.Move.from_uci(rows[i]["uci"]))
 
 
+def _antes_da_troca(rows, fens, i):
+    """De onde contar o material: se o lance i só retoma, a conta começa antes da captura que ele responde."""
+    while _retoma_anterior(rows, fens, i): i -= 1
+    return i
+
+
 def reflexoes(rows, minimo=600, quantas=2):
     """As jogadas em que mais se pensou na partida (pelo menos `minimo` segundos)."""
     longas = [i for i, r in enumerate(rows) if r.get("move") and (r.get("tempo_gasto") or 0) >= minimo]
@@ -240,7 +246,7 @@ def _avaliacao_trecho(rows, a, b):
 
 def _linha_trecho(rows, fens, a, b, titulo, fase, tipo="trecho", extra="", pensadas=()):
     ini, fim = chess.Board(fens[a]), _fim_de(rows, fens, b)
-    pecas, saldo = _trocas(ini, fim)
+    pecas, saldo = _trocas(chess.Board(fens[_antes_da_troca(rows, fens, a)]), fim)
     estrutura, casas = _estrutura(ini, fim)
     aberta = _retoma_anterior(rows, fens, b)       # o trecho acaba no meio de uma troca: saldo e estrutura ainda não valem
     if aberta: pecas, saldo, estrutura, casas = "", "", "", []
@@ -371,6 +377,14 @@ def _linha_momento(rows, fens, m, antes, tem_variante, fase, pensadas=()):
                 inicial=len(seqs[0]["passos"]) - 1 if seqs and i > a else -1)
 
 
+def _cortada(ini, ucis):
+    """A linha mostrada para no meio de uma troca (a conta de material dela teve de deixar uma captura de fora)."""
+    t = ini.copy(); capturas = 0
+    for u in ucis:
+        mv = chess.Move.from_uci(u); capturas += t.is_capture(mv); t.push(mv)
+    return capturas > sum(1 for p in _seq(ini, ucis, len(ucis))["passos"] if p["cap"])
+
+
 def _linha_variante(rows, raws, fens, m):
     """A posição ao fim da linha que a engine indicava, com as ideias de cada passo."""
     i = m["i"]; r = rows[i]
@@ -386,9 +400,14 @@ def _linha_variante(rows, raws, fens, m):
             ideias.append(dict(html=T("lv.ideia", m=_numero(t) + _mlance(t, mv), l=_lado(t.turn), f=_minusc(y[0][1])),
                                marca=do_lance(t.fen(), p["uci"], COR[t.turn], citadas(y[0][1]), T("mk.antes", x=_numero(t) + t.san(mv)), alvos)))
         t.push(mv)
-    pecas, saldo = _trocas(ini, t)
-    estrutura, casas = _estrutura(ini, t)
     ucis = [q["uci"] for q in v["passos"]]
+    desde = ini                      # se a linha começa retomando, o material conta desde antes da captura anterior
+    if i > 0 and rows[i - 1].get("uci") and rows[i - 1]["uci"][2:4] == ucis[0][2:4]:
+        anterior = chess.Board(fens[i - 1])
+        if anterior.is_capture(chess.Move.from_uci(rows[i - 1]["uci"])) and ini.is_capture(chess.Move.from_uci(ucis[0])): desde = anterior
+    pecas, saldo = _trocas(desde, t)
+    estrutura, casas = _estrutura(ini, t)
+    if _cortada(ini, ucis): pecas, saldo, estrutura, casas = "", "", "", []
     par = [_item_variante(T("lv.r_linha"), v["notacao"], v["cor"], 0, m["fen"], ucis)]
     par += _grupo(T("lv.r_ideias"), ideias)
     for n, outra in enumerate(m["variantes"][1:], 1):

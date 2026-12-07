@@ -103,25 +103,37 @@ def troca_igual(board, move, passos):
 
 
 def entrega(board, move, seq):
-    """O lance captura e é retomado na mesma casa, dando uma peça que vale mais do que a capturada. -> (peça dada, capturada) ou None."""
+    """O lance captura e é retomado na mesma casa, dando uma peça que vale mais do que a capturada.
+    -> (peças dadas, peças tomadas, devolve a qualidade?) contando a troca inteira na casa, ou None."""
     passos = seq["passos"]
     if not board.is_capture(move) or len(passos) < 2 or not (passos[1]["cap"] and passos[1]["destino"] == move.to_square): return None
     dada = board.piece_type_at(move.from_square)
     capturada = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
     if dada not in VAL or capturada not in VAL or VAL[dada] <= VAL[capturada]: return None
-    saldo = 0                                   # a troca inteira na casa: com outra peça atrás, quem começou retoma e não entrega nada
+    tomadas, dadas = [], []                     # a troca inteira na casa: com outra peça atrás, quem começou retoma e não entrega nada
     for k, p in enumerate(passos):
         if not (p["cap"] and p["destino"] == move.to_square): break
-        saldo += VAL.get(p["cap"], 0) * (1 if k % 2 == 0 else -1)
-    if saldo >= 0: return None
-    return dada, capturada
+        (tomadas if k % 2 == 0 else dadas).append(p["cap"])
+    if sum(VAL.get(t, 0) for t in tomadas) >= sum(VAL.get(t, 0) for t in dadas): return None
+    vao, vem = Counter(dadas) - Counter(tomadas), Counter(tomadas) - Counter(dadas)
+    return list(vao.elements()), list(vem.elements()), tem_qualidade(board)
+
+
+def tem_qualidade(board):
+    """Quem joga está com a qualidade a mais: mais torres e menos peças menores que o adversário."""
+    eu = board.turn
+    torres = lambda c: len(board.pieces(chess.ROOK, c))
+    menores = lambda c: len(board.pieces(chess.KNIGHT, c)) + len(board.pieces(chess.BISHOP, c))
+    return torres(eu) > torres(not eu) and menores(eu) < menores(not eu)
 
 
 def _frase_entrega(chave, par):
-    if par[0] == chess.ROOK and par[1] in (chess.KNIGHT, chess.BISHOP) and chave == "x.entrega":
-        return T("y.qualidade", g=_n_peca(par[1], 1))
-    art = _ART_EN[par[0]] if lang() == "en" else _ART_PT[par[0]][0]
-    return T(chave, p=art, g=_n_peca(par[1], 1))
+    dadas, tomadas, devolve = par
+    if dadas == [chess.ROOK] and tomadas in ([chess.KNIGHT], [chess.BISHOP]) and chave == "x.entrega":
+        return T("y.devolve" if devolve else "y.qualidade", g=_lista(tomadas))
+    if len(dadas) == 1: p = _ART_EN[dadas[0]] if lang() == "en" else _ART_PT[dadas[0]][0]
+    else: p = _lista(dadas)
+    return T(chave, p=p, g=_lista(tomadas))
 
 
 def eh_troca(board, move, seq):
@@ -261,6 +273,17 @@ def _seq(board, ucis, limite=12, tomada=None):
         while passos and passos[-1]["cap"]:
             p = passos.pop(); b.pop()
             (ganhou if p["meu"] else perdeu).pop()
+    # o mesmo quando a linha para um lance depois da captura e a peça que capturou ainda cai com lucro para o adversário
+    # (um lance intermediário no fim da linha). Uma retomada não entra: ela já completou a troca dela.
+    while len(passos) >= 2 and passos[-2]["cap"] and not passos[-1]["cap"]:
+        casa, intermediario = passos[-2]["destino"], passos[-1]
+        retomada = len(passos) >= 3 and passos[-3]["cap"] and passos[-3]["destino"] == casa
+        if retomada or casa in (intermediario["move"].from_square, intermediario["destino"]): break
+        t = b.copy(stack=False); t.push(chess.Move.null())     # a vez de quem pode tomar a peça
+        if _retomada(t, casa)[0] <= 0: break
+        b.pop(); passos.pop()
+        p = passos.pop(); b.pop()
+        (ganhou if p["meu"] else perdeu).pop()
     if tomada and any(p["meu"] and p["cap"] and p["destino"] == tomada[0] for p in passos[:3]): perdeu.append(tomada[1])
     p_net, g_net = Counter(perdeu) - Counter(ganhou), Counter(ganhou) - Counter(perdeu)
     return dict(perdeu=list(p_net.elements()), ganhou=list(g_net.elements()), passos=passos, n_ganhou=len(ganhou),
@@ -437,7 +460,8 @@ def _ideia(board, melhor, seq_b, mate_b, net_j, eval_antes, permitiu_mate=False,
         if board.gives_check(m): return T("x.i_xeque")
         if e_retomada(board, melhor["uci"], tomada): return T("x.i_retoma", s=chess.square_name(m.to_square))
         if board.is_capture(m):
-            return T("x.i_captura", p=_n_peca(chess.PAWN if board.is_en_passant(m) else board.piece_type_at(m.to_square), 1))
+            chave = "x.i_troca" if troca_igual(board, m, seq_b["passos"]) else "x.i_captura"
+            return T(chave, p=_n_peca(chess.PAWN if board.is_en_passant(m) else board.piece_type_at(m.to_square), 1))
     except ValueError:
         pass
     if net_j <= -1: return T("x.i_evita")
@@ -555,7 +579,7 @@ def _ideias(board, move):
             for volta in [m for m in b2.legal_moves if m.to_square == to]:
                 b3 = b2.copy(stack=False); b3.push(volta)
                 if not any(m.to_square == to for m in b3.legal_moves):      # perde a torre e não retoma
-                    add("qualidade", g=_n_peca(board.piece_type_at(to), 1)); break
+                    add("devolve" if tem_qualidade(board) else "qualidade", g=_n_peca(board.piece_type_at(to), 1)); break
         fl = chess.square_file(to); col = _COL[fl]
         captura = board.is_capture(move)
         rel = lambda sq: chess.square_rank(sq) if cor else 7 - chess.square_rank(sq)
@@ -619,7 +643,7 @@ def _ideias(board, move):
             if dc(to) < dc(de): add("rei")
     except Exception:
         return []
-    ordem = ["qualidade", "garfo", "cravada", "dobra", "aberta", "semi", "setima", "posto", "fianchetto", "passado", "quebra", "salva", "protege", "rei"]
+    ordem = ["qualidade", "devolve", "garfo", "cravada", "dobra", "aberta", "semi", "setima", "posto", "fianchetto", "passado", "quebra", "salva", "protege", "rei"]
     return sorted(out, key=lambda x: ordem.index(x[0]) if x[0] in ordem else 99)   # a ideia mais marcante primeiro
 
 
@@ -877,6 +901,8 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
         else: k, causa = "piorou", T("x.piorou")
     if k in ("perdeu", "perdeu_troca") and idx_perda is not None and idx_perda >= 3:      # perda que não vem logo: diz em quantos lances
         causa = T("x.perde_em", p=_por(jog["perdeu"], jog["ganhou"]), n=max((idx_perda + 1) // 2, _ate_o_saldo(jog) // 2))
+    elif k == "perdeu_troca" and troca_igual(board, move, jog["passos"]):
+        causa = T("x.apos_troca", s=chess.square_name(move.to_square), p=_por(jog["perdeu"], jog["ganhou"]))
     prova = ""                                  # a variante que sustenta a causa, quando ela é longa
     if k in ("perdeu", "perdeu_troca"): prova = _linha_longa(board, jog)
     elif k == "permitiu_mate": prova = _linha_do_mate(board, raw["pv_jogado"])

@@ -383,7 +383,7 @@ def _erro_decisivo(rows, venc):
 
 
 # ---------------------------------------------------------------- o perfil da partida
-def perfil(rows, fens, lista, resultado):
+def perfil(rows, fens, lista, resultado, parcial=False):
     """Como a partida se decidiu, em uma ou duas frases. -> (frase das fases, frase do desfecho)"""
     if not lista: return "", ""
     nomes = []
@@ -392,7 +392,8 @@ def perfil(rows, fens, lista, resultado):
         nomes.append(T("fc.fase_faixa", f=T("fc.f_" + fase), a=n1, b=n2))
     fases_txt = _junta(nomes) + "."
     ultima = lista[-1][0]
-    if ultima != FINAL: fases_txt += " " + T("fc.sem_final", f=T("fc.f_" + ultima).lower())
+    if parcial: resultado = "*"                  # a análise não chegou ao fim da partida: nada se afirma sobre como acabou
+    if ultima != FINAL and resultado != "*": fases_txt += " " + T("fc.sem_final", f=T("fc.f_" + ultima).lower())
     viradas = [i for i, r in enumerate(rows) if r.get("critico") and r["critico"]["tipo"] == "virada"]
     ult = rows[-1]
     mate = chess.Board(ult["fen"]).is_checkmate() or (ult.get("fen_depois") and chess.Board(ult["fen_depois"]).is_checkmate())

@@ -236,6 +236,13 @@ def _avaliacao_trecho(rows, a, b):
     if not seg: return ""
     estados = [estado(r["engine_brancas"]) for r in seg]
     menor, maior = min(seg, key=lambda r: r["engine_brancas"]), max(seg, key=lambda r: r["engine_brancas"])
+    # o mesmo lado à frente o trecho inteiro (0,5 ou mais), sem chegar a posição ganha: não se chama de equilíbrio
+    cps = [r.get("engine_cp") for r in seg]
+    if 0 in estados and None not in cps and (min(cps) >= 50 or max(cps) <= -50) and max(map(abs, estados)) <= 1:
+        brancas = cps[0] > 0
+        nome = T("mc.e1" if brancas else "mc.e-1") if any(estados) else T("mc.e0_leve", l=T("w.brancas") if brancas else T("w.pretas"))
+        if _aval(menor) == _aval(maior): return T("lv.av_igual1", e=nome, a=_aval(menor))
+        return T("lv.av_igual", e=nome, a=_aval(menor), b=_aval(maior))
     if len(set(estados)) == 1:
         if _aval(menor) == _aval(maior): return T("lv.av_igual1", e=T(f"mc.e{estados[0]}"), a=_aval(menor))
         return T("lv.av_igual", e=T(f"mc.e{estados[0]}"), a=_aval(menor), b=_aval(maior))
@@ -440,7 +447,7 @@ def _sem_repeticao(linhas):
     return linhas
 
 
-def montar_livro(rows, raws, fens, momentos, fim_teoria, abertura):
+def montar_livro(rows, raws, fens, momentos, fim_teoria, abertura, encerrada=True):
     """-> lista de linhas (diagrama + texto), na ordem da partida, com os trechos cortados nas mudanças de fase."""
     jogados = sum(1 for r in rows if r.get("move"))
     pensadas = reflexoes(rows)
@@ -494,7 +501,7 @@ def montar_livro(rows, raws, fens, momentos, fim_teoria, abertura):
         if i in com_variante:
             v = _linha_variante(rows, raws, fens, m); v["fase"] = fase_de(lista, i); linhas.append(v)
         ini = max(ini, i + 1 if rows[i].get("move") else i)
-    if jogados > ini: trechos(ini, jogados, ultimo=True)
+    if jogados > ini: trechos(ini, jogados, ultimo=encerrada)     # análise pela metade ou partida em curso: ainda não é o desfecho
     return [_completa_marcas(l) for l in _sem_repeticao(linhas)]
 
 

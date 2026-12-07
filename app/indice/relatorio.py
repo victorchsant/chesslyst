@@ -339,9 +339,10 @@ def montar(job: dict, modo: str = "completo") -> dict:
             b_ = chess.Board(fens[i])
             extremos[lado] = f"{_fmt_av(r['engine_cp'], r['engine_mate'])} ({T('rel.no_lance', n=b_.fullmove_number)})"
     fim_teoria = (ult_teoria if teoria else 16) if abertura else 0          # sem dados de teoria: os primeiros 8 lances
-    livro = montar_livro(rows, raws, fens, momentos, fim_teoria, abertura)
+    parcial = bool(total and jogados < total)
+    livro = montar_livro(rows, raws, fens, momentos, fim_teoria, abertura, res != "*" and not parcial)
     fio = fio_da_partida(rows, fens, momentos, abertura)
-    fases_txt, desfecho = perfil(rows, fens, fases(rows, fens, fim_teoria), res)
+    fases_txt, desfecho = perfil(rows, fens, fases(rows, fens, fim_teoria), res, parcial)
     # a partida em imagens: uma posição a cada poucos lances (usada para completar as páginas do PDF)
     imagens = []
     for i, r in enumerate(rows):

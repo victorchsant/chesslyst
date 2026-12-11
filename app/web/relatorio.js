@@ -24,7 +24,7 @@ table.rel-tb i.bola{display:inline-block;width:9px;height:9px;border-radius:50%;
 const estilo = document.createElement('style'); document.head.appendChild(estilo);
 
 let R = null;                     // relatório recebido do programa
-let slides = [], atual = 0, pecas = null;     // pecas: os blocos do livro, os mesmos do PDF e da versão interativa
+let slides = [], atual = 0, pecas = null, virado = null;     // virado: o lado do tabuleiro escolhido dentro do relatório     // pecas: os blocos do livro, os mesmos do PDF e da versão interativa
 const voz = {tocando: false, f: 0, ficha: 0, nome: localStorage.getItem('indiceVoz') || '', vel: +(localStorage.getItem('indiceVozVel') || 1)};
 const temVoz = 'speechSynthesis' in window;
 const q = (s, el) => (el || document).querySelector(s);
@@ -133,6 +133,7 @@ function fala(ficha) {
   }
   const linha = q('#rel-sdoc .linha-doc');
   if (s.tipo === 'bloco' && linha && linha.ctl) {
+    linha.ctl.parar();
     if (f.s !== undefined && f.k > 0) linha.ctl.passo(f.s, f.k, f.p);
     else if (f.p >= 0) linha.ctl.fixar(f.p, true);
     else linha.ctl.diagrama();
@@ -194,6 +195,7 @@ function ativaPassadores(raiz, D) {
     return `<span class="p"${vira ? ' style="transform:scaleX(-1)"' : ''}><svg viewBox="0 0 45 45">${miolo}</svg></span>`;
   }
   function desenha(el, fen, op) {
+    el.args = [fen, op];
     const linhas = fen.split(' ')[0].split('/').map(l => [].concat(...[...l].map(c => /\d/.test(c) ? Array(+c).fill('') : [c])));
     const ult = op.ult || [];
     const mini = !(el.parentElement && el.parentElement.classList.contains('fig'));   // miniatura: contorno mais forte
@@ -206,6 +208,11 @@ function ativaPassadores(raiz, D) {
     }
     const cores = D.cores ? ` style="--clara:${D.cores[0]};--escura:${D.cores[1]}"` : '';
     el.innerHTML = `<div class="rl-tab"${cores}>${h}<svg class="seta" viewBox="0 0 8 8">${rects(op.casas)}${setas(op.setas, el.ocupadas, op.grande)}</svg><svg class="seta rl-camada" viewBox="0 0 8 8"></svg></div>`;
+  }
+  let pararAtual = null;
+  function virar() {
+    D.flip = !D.flip; if (D.aoVirar) D.aoVirar(D.flip);
+    raiz.querySelectorAll('.rtab').forEach(el => { if (el.args) desenha(el, ...el.args); });
   }
   raiz.querySelectorAll('.rtab[data-q]').forEach(el => {
     const q = D.quadros[+el.dataset.q];
@@ -249,10 +256,43 @@ function ativaPassadores(raiz, D) {
       escreve(m.nota || (temLinha ? seqs[m.seq].rotulo : D.txt.marcado));
       acende(n); botoes();
     }
-    linha.ctl = {fixar, passo, diagrama};
+    /* 'play' do texto: passa pelas marcações dos comentários, em ordem; comentário com lances os joga um a um */
+    const texto = linha.lastElementChild, barra = document.createElement('div');
+    barra.className = 'tocador'; barra.innerHTML = '<button type="button" data-t="tocar"></button><button type="button" data-t="virar"></button>';
+    const bTocar = barra.querySelector('[data-t=tocar]'), bVirar = barra.querySelector('[data-t=virar]');
+    bTocar.textContent = D.txt.tocar; bTocar.title = D.txt.tocarDica; bVirar.textContent = D.txt.virar;
+    bTocar.hidden = !linha.querySelector('p[data-p]') && !seqs.length;
+    texto.insertBefore(barra, texto.querySelector('p'));
+    let relogio = 0;
+    function parar() { clearTimeout(relogio); relogio = 0; bTocar.textContent = D.txt.tocar; }
+    function tocarMarcas() {
+      if (relogio) { parar(); return; }
+      if (pararAtual) pararAtual(); pararAtual = parar;
+      const cenas = [];
+      const vistas = new Set();
+      linha.querySelectorAll('p[data-p]').forEach(x => {
+        const n = +x.dataset.p, m = q.marcas && q.marcas[n]; if (!m) return;
+        const seq = m.seq !== undefined && m.seq !== null ? seqs[m.seq] : null;
+        const marcado = (m.casas && m.casas.length) || (m.setas && m.setas.length) || m.fen;
+        if (marcado || !seq) cenas.push([() => fixar(n, true), 2600]);
+        if (seq) vistas.add(m.seq);
+        if (seq) for (let j = marcado ? 1 : 0; j < seq.passos.length; j++) cenas.push([() => { fixo = n; passo(m.seq, j, n); }, j ? 1300 : 900]);
+      });
+      // as linhas do passador que nenhum comentário cita (o que a engine mostra, o que aconteceu) vêm depois
+      seqs.forEach((seq, sn) => { if (!vistas.has(sn)) for (let j = 0; j < seq.passos.length; j++) cenas.push([() => { fixo = -1; passo(sn, j, -1); }, j ? 1300 : 900]); });
+      let i = 0;
+      bTocar.textContent = D.txt.parar;
+      (function proxima() {
+        if (!linha.isConnected) return;
+        if (i >= cenas.length) { parar(); diagrama(); return; }
+        const [mostra, tempo] = cenas[i++]; mostra(); relogio = setTimeout(proxima, tempo);
+      })();
+    }
+    bTocar.onclick = tocarMarcas; bVirar.onclick = () => virar();
+    linha.ctl = {fixar, passo, diagrama, parar};
     linha.addEventListener('click', e => {
       const par = e.target.closest('p[data-p]');
-      if (par) fixar(+par.dataset.p);
+      if (par) { parar(); fixar(+par.dataset.p); }
     });
     linha.addEventListener('mouseover', e => {        // passar o mouse num lance ou casa em negrito marca este tabuleiro
       const m = e.target.closest('.mc'), sobre = el.querySelector('svg.rl-camada'); if (!m || !sobre || !m.dataset.c || m.dataset.f) return;
@@ -263,7 +303,7 @@ function ativaPassadores(raiz, D) {
     if (!ctl || !seqs.length) return;
     ctl.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      fixo = -1;
+      parar(); fixo = -1;
       if (b.dataset.seq !== undefined) return passo(+b.dataset.seq, 0, -1);
       if (b.dataset.a === 'diag') return diagrama();
       const max = seqs[s].passos.length - 1;
@@ -338,6 +378,9 @@ const CSS_DOC = `
 #rl-pop .fig{margin:0;padding:1px}#rl-pop .rtab{--sq:30px;--clara:#f0d9b5;--escura:#b58863}#rl-pop .rtab>div{outline:1px solid #000}
 #rl-pop .rl-pop-dica{font-size:10.5px;color:#555;margin-top:5px;max-width:240px}
 :is(#rel-doc.interativo,#rel-sdoc) .mc[data-f]{cursor:pointer;border-radius:3px}:is(#rel-doc.interativo,#rel-sdoc) .mc[data-f]:hover{background:#cdeee6}
+:is(#rel-doc,#rel-sdoc) .tocador{display:flex;gap:6px;margin:5px 0 3px}
+:is(#rel-doc,#rel-sdoc) .tocador button{font:600 11px "Segoe UI",system-ui,sans-serif;color:#1e3a8a;background:#eef2ff;border:1px solid #9aa6c8;border-radius:5px;padding:3px 10px;cursor:pointer}
+#rel-doc:not(.interativo) .tocador{display:none}
 :is(#rel-doc,#rel-sdoc) .rl-ref{display:inline-block;min-width:13px;height:13px;border-radius:7px;background:#1f2937;color:#fff;font:700 9px/13px "Segoe UI",sans-serif;text-align:center;font-style:normal;margin-right:4px;vertical-align:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 :is(#rel-doc,#rel-sdoc) .marcas-pdf{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:flex-start;padding:4px 0 6px}
 :is(#rel-doc,#rel-sdoc) .marcas-pdf figure{margin:0;--sq:14px;width:calc(var(--sq)*8 + 2px);padding:1px}
@@ -494,7 +537,7 @@ function marcasImpressas(l, marcas, quadro) {
   });
   return {letra, figuras: figuras.map(f => `<figure><div class="rtab" data-q="${f.quadro}"></div><figcaption><span class="rl-ref">${f.nome}</span>${esc(maiuscula([f.titulos.join(' / '), f.nota].filter(Boolean).join(' · ') || t('Marcações do comentário')))}</figcaption></figure>`)};
 }
-function dadosTabuleiros(quadros) { return {estilo: cfg.peca, cav: cfg.cav, cores: [cfg.clara, cfg.escura], pecas: cfg.peca === 'vetor' ? window.PECAS_SVG : null, flip: !!cfg.flip, coord: !!cfg.coord, quadros, txt: {diagrama: t('Posição do diagrama'), inicio: t('Começo da linha'), marcado: t('Marcações do comentário'), apos: t('Posição após {x}', {x: '{x}'}), fixar: t('Clique no lance para fixar esta janela.'), fechar: t('Fechar (Esc)')}}; }
+function dadosTabuleiros(quadros) { return {estilo: cfg.peca, cav: cfg.cav, cores: [cfg.clara, cfg.escura], pecas: cfg.peca === 'vetor' ? window.PECAS_SVG : null, flip: virado ?? !!cfg.flip, aoVirar: f => { virado = f; }, coord: !!cfg.coord, quadros, txt: {tocar: t('▶ Marcações'), tocarDica: t('Mostra no tabuleiro, em sequência, as marcações dos comentários'), parar: t('⏸ Parar'), virar: t('⇅ Virar'), diagrama: t('Posição do diagrama'), inicio: t('Começo da linha'), marcado: t('Marcações do comentário'), apos: t('Posição após {x}', {x: '{x}'}), fixar: t('Clique no lance para fixar esta janela.'), fechar: t('Fechar (Esc)')}}; }
 
 /* miniaturas: as posições do caminho que levam ao diagrama (ou que a engine mostra a partir dele) */
 function tiraDaLinha(l, quadro) {
@@ -707,7 +750,7 @@ async function abre() {
       if (k >= 0) vaiSlide(k);
       return;
     }
-    if (e.target.closest('p[data-p], .passador button')) pausar();   // quem clica assume o tabuleiro: a narração pausa
+    if (e.target.closest('p[data-p], .passador button, .tocador button[data-t=tocar]')) pausar();   // quem clica assume o tabuleiro: a narração pausa
   });
   /* o passar do mouse dentro do relatório não mexe no tabuleiro do programa, que está atrás */
   el.addEventListener('mouseover', e => e.stopPropagation());

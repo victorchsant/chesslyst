@@ -14,7 +14,7 @@ import re
 import chess
 from .critico import estado
 from .focos import fases, fase_de, focos
-from .explica import _mlance, _notacao, _fmt_av, _ideias, _minusc, _lista, _material, _seq
+from .explica import _mlance, _notacao, _fmt_av, _ideias, _minusc, _lista, _material, _seq, _ART_PT, _ART_EN
 from .manobras import manobras, na_linha
 from .posicional import mc, peoes_passados, peoes_isolados, peoes_dobrados, bispos_maus
 from .i18n import T, lang
@@ -246,6 +246,22 @@ def _ideias_jogo(rows, fens, a, b, limite=3):
     return out
 
 
+def _acumulo(rows, a, b):
+    """A vantagem que se formou em vários lances do mesmo lado, mesmo sem nenhum erro isolado.
+    -> (lado que perdeu, lances que mais custaram, na ordem da partida, posição final) ou None."""
+    fim = min(b, len(rows) - 1)
+    if fim <= a or not _aval(rows[a]) or not _aval(rows[fim]): return None
+    queda = rows[fim]["engine_brancas"] - rows[a]["engine_brancas"]
+    if abs(queda) < 10: return None
+    lado = "B" if queda < 0 else "P"
+    custo = lambda i: rows[i].get("jogado_perda") or 0
+    idx = [i for i in range(a, fim) if rows[i]["side"] == lado and rows[i].get("uci") and custo(i) >= 1.5 and _aval(rows[i]) and _aval(rows[i + 1])]
+    maiores = sorted(idx, key=lambda i: -custo(i))[:4]
+    # só quando os lances listados explicam a mudança; senão ela veio de a engine reavaliar a posição aos poucos
+    if len(maiores) < 2 or sum(map(custo, maiores)) < 0.5 * abs(queda): return None
+    return lado, sorted(maiores), fim
+
+
 def _avaliacao_trecho(rows, a, b):
     seg = [r for r in rows[a:min(b + 1, len(rows))] if _aval(r)]
     if not seg: return ""
@@ -285,6 +301,22 @@ def _linha_trecho(rows, fens, a, b, titulo, fase, tipo="trecho", extra="", pensa
     if corpo: par.append(dict(rotulo=T("lv.r_correu"), html=corpo))
     par += [_par_reflexao(rows, fens, i) for i in pensadas if a <= i < b]
     par += _grupo(T("lv.r_ideias"), ideias)
+    soma = _acumulo(rows, a, b) if tipo != "abertura" else None
+    if soma:
+        lado, quais, ate = soma
+        chave = "lv.acumulo" if any(i in deslizes and rows[i]["side"] == lado for i in range(a, b)) else "lv.acumulo_pequenas"
+        itens = [dict(html=T(chave, l=T("w.brancas" if lado == "B" else "w.pretas"), a=_aval(rows[a]), b=_aval(rows[ate])), marca=None)]
+        for i in quais:
+            r = rows[i]; t = chess.Board(fens[i])
+            x = T("lv.acumulo_item", m=_lance_txt(rows, fens, i), a=_aval(r), b=_aval(rows[i + 1]))
+            setas = [[r["uci"][:2], r["uci"][2:4], RUIM]]
+            melhor = r["linhas"][0] if r.get("linhas") else None
+            if melhor and melhor["uci"] != r["uci"]:
+                x += " " + T("lv.preferia", m=_mlance(t, chess.Move.from_uci(melhor["uci"]), melhor["san"]))
+                setas.append([melhor["uci"][:2], melhor["uci"][2:4], BOA])
+            itens.append(dict(html=x + ".", marca=marca([], setas, fens[i], T("mk.antes", x=_numero(t) + r["move"]))))
+        par += _grupo(T("lv.r_acumulo"), itens)
+        deslizes = [i for i in deslizes if i not in quais]
     if deslizes:
         itens = []
         for i in sorted(sorted(deslizes, key=lambda i: -(rows[i].get("jogado_perda") or 0))[:3]):
@@ -457,6 +489,59 @@ def _linha_variante(rows, raws, fens, m):
                 ult=[p["uci"][:2], p["uci"][2:4]], legenda=[], figura=T("lv.fig_apos", x=p["rotulo"]), paragrafos=par)
 
 
+def _linha_final(rows, fens):
+    """Partida encerrada numa posição ganha, mas sem mate no tabuleiro: o que foi entregue no último lance e as linhas que vencem."""
+    n = len(rows) - 1
+    if n < 1 or rows[n].get("uci") or not rows[n].get("linhas") or not rows[n - 1].get("uci"): return None
+    b, melhor = chess.Board(fens[n]), rows[n]["linhas"][0]
+    mate, cp = melhor.get("mate"), melhor.get("cp")
+    if b.is_game_over() or (not mate and abs(cp or 0) < 300): return None
+    vence = (mate or cp) > 0
+    perde = not vence
+    lado = lambda c: T("w.brancas" if c else "w.pretas")
+    art = lambda pt: _ART_EN[pt] if lang() == "en" else _ART_PT[pt][0]
+    antes = chess.Board(fens[n - 1]); ultimo = chess.Move.from_uci(rows[n - 1]["uci"])
+    peca = antes.piece_type_at(ultimo.from_square)
+    entregue = (antes.turn == vence and peca in (chess.QUEEN, chess.ROOK) and not antes.is_capture(ultimo)
+                and any(m.to_square == ultimo.to_square for m in b.legal_moves))
+    intro = []
+    if entregue:
+        intro.append(T("lv.fim_entrega", m=_lance_txt(rows, fens, n - 1), p=art(peca), l=lado(vence),
+                       x=T("lv.fim_com_xeque") if b.is_check() else ""))
+    legais = list(b.legal_moves)
+    if b.turn == perde and len(legais) <= 3:
+        txt = _junta([_numero(b) + _mlance(b, m) for m in legais])
+        intro.append(T("lv.fim_unico" if len(legais) == 1 else "lv.fim_poucos", l=lado(perde), n=len(legais), m=txt))
+    itens, seqs = [], []
+    # quando quem perde é que joga, cada resposta tem a sua linha; senão basta a que vence
+    for k, ln in enumerate(rows[n]["linhas"][:2 if b.turn == perde else 1]):
+        ucis = ln.get("pv_uci") or [ln["uci"]]
+        m1 = chess.Move.from_uci(ucis[0])
+        primeiro = _numero(b) + b.san(m1)      # o título é texto puro: sem a marcação do lance
+        if b.turn == vence: rotulo = T("lv.fim_linha")
+        elif ln.get("mate"): rotulo = T("lv.fim_se_mate", m=primeiro, n=abs(ln["mate"]))
+        else: rotulo = T("lv.fim_se", m=primeiro, a=_fmt_av(ln.get("cp"), None))
+        cor = "#2563eb" if not k else "#7c3aed"
+        itens.append(_item_variante(rotulo, _notacao(b, ucis, 12), cor, len(seqs), fens[n], ucis))
+        s = _sequencia(rotulo, fens[n], ucis, cor)
+        if s: seqs.append(s)
+        if entregue:
+            t = b.copy()
+            for u in ucis:
+                m = chess.Move.from_uci(u)
+                alvo = t.piece_type_at(m.to_square)
+                if t.turn == vence and alvo == chess.QUEEN:
+                    itens.append(dict(rotulo="", item=True, marca=None,
+                                      html=T("lv.fim_toma", l=lado(vence), p=art(chess.QUEEN), o=lado(perde), m=_numero(t) + _mlance(t, m))))
+                    break
+                t.push(m)
+    if not itens: return None
+    par = [dict(rotulo="", html=" ".join(intro), marca=None)] if intro else []
+    return dict(tipo="variante", seqs=seqs, inicial=-1, selo=T("lv.s_final"), titulo=T("lv.t_final", l=lado(vence)), fen=fens[n], setas=[], casas=[],
+                ult=[rows[n - 1]["uci"][:2], rows[n - 1]["uci"][2:4]], legenda=[], figura=T("lv.fig_apos", x=_numero(antes) + rows[n - 1]["move"]),
+                paragrafos=par + itens)
+
+
 def _sem_repeticao(linhas):
     """Tira o foco que repete o que um dos dois blocos anteriores já disse (mesmo tema, quase o mesmo texto)."""
     recentes = []
@@ -533,6 +618,8 @@ def montar_livro(rows, raws, fens, momentos, fim_teoria, abertura, encerrada=Tru
         n = next((n for n, l in enumerate(linhas) if l["_fim"] >= x["k"] and l["tipo"] != "manobra"), len(linhas) - 1)
         while n + 1 < len(linhas) and linhas[n + 1]["_fim"] == linhas[n]["_fim"]: n += 1       # depois da variante daquele momento
         linhas.insert(n + 1, _linha_manobra(rows, fens, x, fase_de(lista, x["k"]), fim=True))
+    if encerrada and (fim := _linha_final(rows, fens)):
+        fim["fase"] = fase_de(lista, len(rows) - 1); fim["_fim"] = len(rows) - 1; linhas.append(fim)
     return [_completa_marcas(l) for l in _sem_repeticao(linhas)]
 
 

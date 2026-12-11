@@ -254,10 +254,11 @@ def _quando_foi(rows, fens, i, tab):
 
 def _foco_rei(rows, fens, a, b):
     melhor = None
-    xeques = {True: 0, False: 0}
+    xeques, atacado = 0, {True: False, False: False}     # atacado: alguma peça adversária chegou às casas ao redor do rei
     for i in range(a, min(b + 1, len(fens))):
         tab = chess.Board(fens[i])
-        if tab.is_check(): xeques[not tab.turn] += 1
+        xeques += tab.is_check()
+        for c in (True, False): atacado[c] = atacado[c] or bool(_pressao(tab, c)[1])
         if i < len(rows) and (rows[i].get("troca") or {}).get("tipo") == "troca": continue
         for c in (True, False):
             p = _pressao(tab, c)
@@ -268,17 +269,23 @@ def _foco_rei(rows, fens, a, b):
     if indice >= 6:
         k = tab.king(c)
         frases.append(T("fc.rei_pressao", l=_lado(c), k=mc(chess.square_name(k), [chess.square_name(x) for x in [k] + atacadas], _L(c)),
-                        n=_quando_foi(rows, fens, i, tab), a=_junta([_peca(tab, s) for s in atacantes[:3]]), e=escudo, pe=P(escudo, "fc.peao"), f=fuga, fc_=P(fuga, "pos.casa")))
+                        n=_quando_foi(rows, fens, i, tab), a=_junta([_peca(tab, s) for s in atacantes[:3]]),
+                        x=T("fc.rei_em_xeque") if tab.is_check() and tab.turn == c else "",
+                        e=T("fc.rei_escudo", n=escudo, p=P(escudo, "fc.peao")) if escudo else T("fc.rei_sem_escudo"),
+                        f=T("fc.rei_fuga", n=fuga, c=P(fuga, "pos.casa")) if fuga else T("fc.rei_sem_fuga")))
         if raios: frases.append(T("fc.rei_raiox"))
+        if not atacado[not c]: frases.append(T("fc.rei_protegido", l=_lado(not c)))
         casas = [(k, c)]
         zona = [_tinta(x, "D") for x in atacadas]
         for a_ in atacantes[:5]:
             alvo = [x for x in atacadas if x in tab.attacks(a_)]
             if alvo: setas.append(_seta(a_, k if k in alvo else alvo[0], RUIM))
     else:
-        frases.append(T("fc.rei_seguro"))
-    if sum(xeques.values()): frases.append(T("fc.xeques", a=xeques[True], b=xeques[False]))
-    return _foco("rei", indice * 7 if indice >= 6 else 18 + 6 * sum(xeques.values()), frases, casas, setas, zona,
+        if not any(atacado.values()): frases.append(T("fc.reis_protegidos"))
+        else:
+            frases.append(T("fc.rei_seguro"))
+            frases += [T("fc.rei_protegido", l=_lado(c)) for c in (True, False) if not atacado[c]]
+    return _foco("rei", indice * 7 if indice >= 6 else 18 + 6 * xeques, frases, casas, setas, zona,
                  tab.fen() if indice >= 6 else None, T("mk.no_lance", n=tab.fullmove_number) if indice >= 6 else "")
 
 

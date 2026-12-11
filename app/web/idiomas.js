@@ -290,7 +290,7 @@ window.EN_DICT = {
   'Posição após {x}': 'Position after {x}',
   'voz padrão do navegador': 'browser default voice',
   '⏸ Pausar': '⏸ Pause',
-  '▶ Ouvir': '▶ Listen',
+  '▶ Ouvir': '▶ Listen', '▶ Marcações': '▶ Markings', '⏸ Parar': '⏸ Stop', 'Mostra no tabuleiro, em sequência, as marcações dos comentários': 'Shows the comment markings on the board, one after another',
   'O navegador não conseguiu usar a voz ({e}). Tente outra voz.': 'The browser could not use the voice ({e}). Try another voice.',
   'Diagrama {n}': 'Diagram {n}',
   'posição da abertura': 'opening position',

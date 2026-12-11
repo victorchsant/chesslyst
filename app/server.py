@@ -17,6 +17,7 @@ from indice.explica import explicar_subida, texto_repeticao
 from indice.posicional import destaques as destaques_posicao
 from indice.core import analyse
 from indice.manobras import manobras
+from indice import aprofunda
 from indice import inicial, relatorio, precisao
 
 from indice.caminhos import RECURSOS, DADOS
@@ -115,6 +116,54 @@ def guarda_analise(job):
     return MEMORIA.salva(job["_chave"], job["_headers"], job.get("raws") or [])
 
 
+PROF_MAX = 24      # até onde vai o cálculo extra da posição em que se para
+
+
+def calcula_fundo(job):
+    """Roda ao lado da análise: com a engine principal livre (partida pronta, ou ao vivo esperando lance), aprofunda a
+    posição em que a pessoa parou. Usa uma segunda cópia da engine e larga o cálculo se ela mudar de posição."""
+    motor = None
+    livre = lambda: job["estado"] in ("fim", "ao vivo", "parado") and job.get("atual") is None
+    try:
+        while not job.get("morto"):
+            foco = job.get("foco")
+            alvo = (aprofunda.proxima(job["raws"], foco[0], int(job["depth"]), PROF_MAX)
+                    if foco and livre() and time.time() - foco[1] >= aprofunda.ESPERA else None)
+            if not alvo: time.sleep(0.4); continue
+            k, d = alvo; raw = job["raws"][k]; b = chess.Board(raw["fen"])
+            segue = lambda: job.get("foco") is foco and livre() and not job.get("morto")
+            if motor is None:
+                with LOCK: motor = GER.avulsa()
+            r = pipeline.candidates(motor, b, len(raw["cands"]), d, segue=segue)
+            if r is None: continue
+            cands, stable, pvs = r
+            jog, pvj = raw.get("jogado"), raw.get("pv_jogado")
+            if raw.get("move") is not None:      # o lance jogado é medido na mesma profundidade das outras linhas
+                j = next((n for n, c in enumerate(cands) if c[0] == raw["move"]), None)
+                if j is not None: jog, pvj = [cands[j][1], cands[j][2]], pvs[j].get("pv_uci")
+                else:
+                    x = pipeline.avalia_jogado(motor, b, chess.Move.from_uci(raw["uci"]), d, segue=segue)
+                    if x is None: continue
+                    jog, pvj = [x[0], x[1]], x[2]
+            linhas = pipeline.montar_linhas(b, cands, pvs, raw.get("pol"))
+            with job["lk"]:
+                atual = job["raws"][k] if k < len(job["raws"]) else None
+                if not atual or atual["fen"] != raw["fen"] or atual.get("move") != raw.get("move"): continue
+                job["raws"][k] = dict(atual, cands=cands, linhas=linhas, depth_stable=stable, jogado=jog, pv_jogado=pvj, prof=d)
+                for n in (k, k + 1):             # a linha seguinte compara com esta
+                    if n < len(job["raws"]) and n < len(job["rows"]): push_row(job, job["raws"][n], n)
+                anota_manobras(job)
+            job["salva"] = guarda_analise(job)
+    except Exception as e:
+        job["fundo_erro"] = repr(e)      # o cálculo extra é um bônus: se falhar, a análise continua valendo
+        print("cálculo extra:", repr(e), flush=True)
+    finally:
+        if motor:
+            try: motor.quit()
+            except Exception: pass
+            if motor in GER.avulsas: GER.avulsas.remove(motor)
+
+
 def rodar_job(job):
     set_lang(job["lang"])
     depth = int(job["depth"])
@@ -183,7 +232,7 @@ def rodar_job(job):
                         j = next((k for k, (s_, c_, m_) in enumerate(raws[i]["cands"]) if s_ == san), None)
                         if j is not None: jog, pvj = [raws[i]["cands"][j][1], raws[i]["cands"][j][2]], raws[i]["linhas"][j].get("pv_uci")
                         else:
-                            r3 = pipeline.avalia_jogado(sf, b, m, depth); jog, pvj = [r3[0], r3[1]], r3[2]
+                            r3 = pipeline.avalia_jogado(sf, b, m, raws[i].get("prof", depth)); jog, pvj = [r3[0], r3[1]], r3[2]
                         raws[i]["tempo"] = tempos[i]
                         raws[i].update(move=san, uci=m.uci(), jogado=jog, pv_jogado=pvj)
                         b2 = b.copy(); b2.push(m); raws[i]["fen_depois"] = b2.fen()
@@ -249,6 +298,7 @@ def push_row(job, raw, i):
             if raw.get("move") is None and res in ("1-0", "0-1", "1/2-1/2"):      # partida encerrada: não há lance a escolher
                 row["motivos"] = T("f.encerrada", r=res)
         row["idx"] = i
+        if not raw.get("terminal"): row["prof"] = raw.get("prof", int(job["depth"]))
         row["repeticao_texto"] = texto_repeticao(job.get("fens") or [], job.get("lances") or [], i)   # repetição de lances / xeque perpétuo
         row["ant"] = _ant(job["rows"][i - 1], _subida(job, i) or "") if i > 0 and i - 1 < len(job["rows"]) else None
         if i < len(job["rows"]): job["rows"][i] = row
@@ -328,6 +378,7 @@ def novo_job(fonte, depth, lang="pt"):
                lang=lang, lk=threading.RLock(), raws=[])
     JOBS[jid] = job
     threading.Thread(target=rodar_job, args=(job,), daemon=True).start()
+    threading.Thread(target=calcula_fundo, args=(job,), daemon=True).start()
     return job
 
 
@@ -419,7 +470,7 @@ class H(BaseHTTPRequestHandler):
                 v = int(q.get("v", -1))
                 mudadas = [r for r in job["rows"][:desde] if r.get("_v", 0) > v] if v >= 0 else []   # linhas já enviadas que mudaram (ex.: lance ao vivo que acabou de ser analisado)
                 return self.json(dict(estado=job["estado"], aviso=job["aviso"], info=job["info"], engines=job["engines"], total=len(job["rows"]),
-                                      versao=job["versao"], desde=desde, rows=job["rows"][desde:], mudadas=mudadas, lances=job["lances"], esperado=job["esperado"], fens=job["fens"], ucis=job["ucis"], aberturas=job.get("aberturas") or [], salva=job.get("salva", ""),
+                                      versao=job["versao"], aprofundando=aprofunda.pendente(job, PROF_MAX), desde=desde, rows=job["rows"][desde:], mudadas=mudadas, lances=job["lances"], esperado=job["esperado"], fens=job["fens"], ucis=job["ucis"], aberturas=job.get("aberturas") or [], salva=job.get("salva", ""),
                                       numeros=precisao.numeros(job["rows"], job.get("raws"), len(job["lances"])),
                                       atual=job["atual"], decorrido=(None if job["atual"] is None else round(time.time() - job["atual_ini"], 1))))
             # estáticos
@@ -440,7 +491,7 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path == "/api/job":
             for j in JOBS.values():  # um job ativo por vez: encerra os anteriores
-                j["parar"] = True
+                j["parar"] = j["morto"] = True
             job = novo_job(body["fonte"], int(body.get("depth", 14)), body.get("lang", "pt"))
             return self.json({"id": job["id"]})
         if u.path == "/api/relatorio":       # slides e PDF: montados com a análise já feita (sem usar a engine)
@@ -470,6 +521,13 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/idioma":
             j = JOBS.get(body.get("id"))
             if j: traduz_job(j, body.get("lang", "pt"))
+            return self.json({"ok": True})
+        if u.path == "/api/foco":             # a posição que a pessoa está olhando
+            j = JOBS.get(body.get("id"))
+            if j:
+                p = body.get("pos")
+                if p is None: j["foco"] = None
+                elif not j.get("foco") or j["foco"][0] != int(p): j["foco"] = (int(p), time.time())
             return self.json({"ok": True})
         if u.path == "/api/parar":
             if body.get("id") in JOBS: JOBS[body["id"]]["parar"] = True

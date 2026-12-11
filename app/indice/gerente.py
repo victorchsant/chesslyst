@@ -50,6 +50,7 @@ def args_abs(texto: str):
 class Gerente:
     def __init__(self):
         self.lock = threading.RLock()
+        self.avulsas = []
         self.vivas = {}      # id -> (assinatura, SimpleEngine)
         self.maia_obj = None; self.maia_sig = None
         self.cfg = json.loads(ARQ.read_text(encoding="utf-8")) if ARQ.exists() else padrao()
@@ -130,6 +131,13 @@ class Gerente:
             raise RuntimeError(T("e.nenhuma"))
         return e, self.engine(e)
 
+    def avulsa(self):
+        """Outra cópia da engine de referência, para calcular mais fundo sem disputar a principal."""
+        e = next((e for e in self.cfg["engines"] if e["id"] == self.cfg["referencia"]), None)
+        if e is None: raise RuntimeError(T("e.nenhuma"))
+        eng = self._abre(e); self.avulsas.append(eng)
+        return eng
+
     def outras(self):
         """Engines ativas que não são a referência: lista de (dict, engine). Falhas viram (dict, None, erro)."""
         res = []
@@ -153,10 +161,10 @@ class Gerente:
             return self.maia_obj
 
     def fecha_engines(self):
-        for _, eng in list(self.vivas.values()):
+        for eng in [e for _, e in self.vivas.values()] + self.avulsas:
             try: eng.quit()
             except Exception: pass
-        self.vivas.clear()
+        self.vivas.clear(); self.avulsas.clear()
 
     def fecha_tudo(self):
         self.fecha_engines()

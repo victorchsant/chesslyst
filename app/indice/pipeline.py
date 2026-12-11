@@ -86,13 +86,15 @@ class Maia:
             except Exception: pass
 
 
-def candidates(sf, board, n, depth, tempo=None):
-    """Multi-PV; devolve candidatos (ponto de vista de quem joga) e a profundidade de estabilização."""
+def candidates(sf, board, n, depth, tempo=None, segue=None):
+    """Multi-PV; devolve candidatos (ponto de vista de quem joga) e a profundidade de estabilização.
+    `segue`: se passar a devolver falso, o cálculo é abandonado (devolve None)."""
     n = min(n, board.legal_moves.count())
     best_at = {}
     with sf.analysis(board, chess.engine.Limit(depth=depth, time=tempo), multipv=n) as an:
         last = {}
         for info in an:
+            if segue and not segue(): return None
             if info.get("multipv") == 1 and "pv" in info and "depth" in info:
                 best_at[info["depth"]] = info["pv"][0]
             if "pv" in info and "score" in info: last[info["multipv"]] = info
@@ -112,9 +114,12 @@ def candidates(sf, board, n, depth, tempo=None):
     return cands, stable, pvs
 
 
-def avalia_jogado(sf, board, move, depth):
-    """Avaliação (cp, mate) do lance realmente jogado, do ponto de vista de quem jogou."""
-    info = sf.analyse(board, chess.engine.Limit(depth=depth), root_moves=[move])
+def avalia_jogado(sf, board, move, depth, segue=None):
+    """Avaliação (cp, mate) do lance realmente jogado, do ponto de vista de quem jogou (None se `segue` mandar parar)."""
+    with sf.analysis(board, chess.engine.Limit(depth=depth), root_moves=[move]) as an:
+        for _ in an:
+            if segue and not segue(): return None
+        info = an.info
     s = info["score"].relative
     return s.score(), s.mate(), [m.uci() for m in info.get("pv", [])[:PV_GUARDADA]]
 

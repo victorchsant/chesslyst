@@ -137,7 +137,9 @@ window.EN_DICT = {
   'Lance jogado: {m} (fora das {n} melhores linhas)': 'Move played: {m} (outside the top {n} lines)',
   /* ---- interpretação e posição ---- */
   'Vez das {lado}': '{lado} to move',
-  'rating {r}': 'rating {r}',
+  'rating {r}': 'rating {r}', 'profundidade {n}': 'depth {n}', 'calculando mais…': 'calculating deeper…',
+  'Profundidade em que a engine calculou esta posição.\nCom a análise pronta (ou, ao vivo, esperando o próximo lance), ficar 3 segundos numa posição faz a engine recalcular esta e a anterior, de 2 em 2 níveis. A avaliação, as linhas e a nota do último lance podem mudar.\nDá para desligar em “Aparência e disposição”.':
+    'Depth at which the engine calculated this position.\nOnce the analysis is done (or, live, while waiting for the next move), staying 3 seconds on a position makes the engine recalculate it and the previous one, 2 levels at a time. The evaluation, the lines and the rating of the last move may change.\nIt can be turned off in “Appearance and layout”.',
   'Por quê': 'Why',
   'Final estimado pela engine (tablebase indisponível).': 'Endgame estimated by the engine (tablebase unavailable).',
   'Último lance': 'Last move',
@@ -377,7 +379,7 @@ window.EN_DICT = {
   'Abrir no tabuleiro principal': 'Open on the main board',
   'Valores originais da engine, sem ajuste dos índices.\nPasse o mouse num lance para ver a posição numa janela e clique para fixá-la. Clique no resto da linha para ver a variante no tabuleiro principal.': 'Original engine values, with no index adjustment.\nHover a move to see the position in a small window and click to pin it. Click elsewhere on the row to see the line on the main board.',
   'liga o comentário ao tabuleiro pequeno com as marcações dele': 'links a comment to the small board with its markings',
-  'som dos lances (passador e ao vivo)': 'move sounds (stepper and live)',
+  'som dos lances (passador e ao vivo)': 'move sounds (stepper and live)', 'calcular mais fundo na posição em que eu parar': 'calculate deeper on the position I stay on',
   'Som ao passar os lances e ao chegar um lance novo ao vivo': 'Sound when stepping through moves and when a new live move arrives',
   'Troca em andamento: o valor já conta {l}': 'Exchange under way: the value already counts {l}',
   'Sequência imediata: o valor já conta {l}': 'Immediate sequence: the value already counts {l}',

@@ -349,6 +349,7 @@ html[data-tema="claro"] .janela{box-shadow:0 16px 48px #0003}
     <label class="bol"><input type="checkbox" id="c-coord"> coordenadas</label>
     <label class="bol"><input type="checkbox" id="c-flip"> virar tabuleiro (pretas embaixo)</label>
     <label class="bol"><input type="checkbox" id="c-som"> som dos lances (passador e ao vivo)</label>
+    <label class="bol"><input type="checkbox" id="c-fundo"> calcular mais fundo na posição em que eu parar</label>
     <label class="bol"><input type="checkbox" id="c-notif"> notificação do sistema (lance ao vivo)</label>
   </div>
 </div></div>
@@ -356,7 +357,7 @@ html[data-tema="claro"] .janela{box-shadow:0 16px 48px #0003}
 <div class="janela" id="jan-sobre" hidden><div class="jan-tit"><span>Sobre o Chesslyst</span><button class="jan-x" title="Fechar (Esc)">✕</button></div><div class="jan-corpo"><div class="sobre">
   <h2>Chesslyst</h2>
   <p class="mut">Chance de acerto no xadrez</p>
-  <div class="kv"><span class="k">Versão</span><div class="v">0.4.3</div></div>
+  <div class="kv"><span class="k">Versão</span><div class="v">0.4.4</div></div>
   <div class="kv"><span class="k">Desenvolvedor</span><div class="v">Víctor Chaves Santos</div></div>
   <div class="kv"><span class="k">Desenvolvido com</span><div class="v">Claude (Anthropic)</div></div>
   <div class="kv"><span class="k">Modelo</span><div class="v">Claude Sonnet 5.5</div></div>
@@ -440,7 +441,7 @@ const BARRAS=['engine','posicao','material','acerto','jogada'];
 const BARRAS4=['engine','posicao','acerto','jogada'];
 const CLS_COR={brilhante:'#1abc9c',melhor:'#27ae60',excelente:'#2ecc71',bom:'#8bc34a',imprecisao:'#f1c40f',erro:'#e67e22',grave:'#e74c3c'};
 const BANDA_COR=v=>`hsl(${Math.round(v*1.2)},70%,48%)`;
-const DEF={peca:'classico',tema:'madeira',clara:'#f0d9b5',escura:'#b58863',layout:'dois',slots:{engine:'esq',posicao:'esq',material:'off',acerto:'dir',jogada:'dir'},varSep:false,ver:8,fixo:true,fixaLinhas:false,completa:false,cProp:50,lProp:50,temaUi:'escuro',cav:'todos',sqAuto:true,escala:1,wLances:220,wBlocos:0,blocos:{},colapsados:{},neutros:false,local:{interp:'lat',pos:'lat',lances:'col',graf:'lat',linhas:'lat'},fixo:false,gAberto:{},linhas:'lateral',flip:false,
+const DEF={fundo:true,peca:'classico',tema:'madeira',clara:'#f0d9b5',escura:'#b58863',layout:'dois',slots:{engine:'esq',posicao:'esq',material:'off',acerto:'dir',jogada:'dir'},varSep:false,ver:8,fixo:true,fixaLinhas:false,completa:false,cProp:50,lProp:50,temaUi:'escuro',cav:'todos',sqAuto:true,escala:1,wLances:220,wBlocos:0,blocos:{},colapsados:{},neutros:false,local:{interp:'lat',pos:'lat',lances:'col',graf:'lat',linhas:'lat'},fixo:false,gAberto:{},linhas:'lateral',flip:false,
   sq:Math.max(40,Math.min(76,Math.floor((innerHeight-250)/8))),seta:true,coord:true,depth:14,som:true,notif:false};
 const SALVO=JSON.parse(localStorage.getItem('indiceCfg')||'{}');
 let cfg=Object.assign({},DEF,SALVO);
@@ -463,7 +464,7 @@ function iniciaCfg(){
   $$('.c-slot').forEach(x=>x.innerHTML=`<option value="esq">${t('Esquerda')}</option><option value="dir">${t('Direita')}</option><option value="topo">${t('Em cima')}</option><option value="base">${t('Embaixo')}</option><option value="off">${t('Oculta')}</option>`);
   $('#c-peca').value=cfg.peca;$('#c-tema').value=cfg.tema;$('#c-clara').value=cfg.clara;$('#c-escura').value=cfg.escura;
   $('#c-layout').value=cfg.layout;$('#c-linhas').value=cfg.linhas;$('#c-sq').value=cfg.sq;$('#c-depth').value=cfg.depth;
-  $('#c-som').checked=cfg.som;$('#seguir-som').checked=cfg.som;$('#c-notif').checked=cfg.notif;$('#c-varsep').checked=cfg.varSep;$('#c-neutros').checked=cfg.neutros;$('#c-seta').checked=cfg.seta;$('#c-coord').checked=cfg.coord;$('#c-flip').checked=cfg.flip;
+  $('#c-fundo').checked=cfg.fundo;$('#c-som').checked=cfg.som;$('#seguir-som').checked=cfg.som;$('#c-notif').checked=cfg.notif;$('#c-varsep').checked=cfg.varSep;$('#c-neutros').checked=cfg.neutros;$('#c-seta').checked=cfg.seta;$('#c-coord').checked=cfg.coord;$('#c-flip').checked=cfg.flip;
   $$('.c-slot').forEach(s=>s.value=cfg.slots[s.dataset.b]);
   $('#c-peca').onchange=e=>{cfg.peca=e.target.value;aplica()};
   $('#c-tema').onchange=e=>{cfg.tema=e.target.value;if(TEMAS[cfg.tema]){cfg.clara=TEMAS[cfg.tema][0];cfg.escura=TEMAS[cfg.tema][1];$('#c-clara').value=cfg.clara;$('#c-escura').value=cfg.escura}aplica()};
@@ -483,6 +484,7 @@ function iniciaCfg(){
   $('#c-completa').checked=cfg.completa;$('#c-completa').onchange=e=>defineModo(e.target.checked?'completa':'normal');
   $('#c-depth').onchange=e=>{cfg.depth=+e.target.value;save()};
   $('#c-seta').onchange=e=>{cfg.seta=e.target.checked;aplica()};
+  $('#c-fundo').onchange=e=>{cfg.fundo=e.target.checked;save();avisaFoco()};
   $('#c-locais').innerHTML=`<b class="mut">${t('Local de cada bloco:')}</b> `+BLOCOS.map(([k,nm])=>`<label class="bol">${t(nm)} <select class="c-loc" data-k="${k}"><option value="col">${t('coluna própria')}</option><option value="lat">${t('lateral')}</option><option value="baixo">${t('abaixo do tabuleiro')}</option></select></label>`).join('');
   $$('.c-loc').forEach(x=>{x.value=cfg.local[x.dataset.k];x.onchange=e=>{cfg.local[x.dataset.k]=e.target.value;save();posicionaBlocos()}});
   $('#c-cav').value=cfg.cav;$('#c-cav').onchange=e=>{cfg.cav=e.target.value;aplica()};
@@ -685,7 +687,7 @@ function ev(c,m){if(m!=null)return(m>0?'+':'−')+'M'+Math.abs(m);return c==null
 function linhasHtml(row){
   const L=row.linhas||[];if(!L.length)return'';
   const mn=row.rating?'~'+Math.round(Math.max(1100,Math.min(1900,row.rating))/100)*100:'1900';
-  let h=`<h3>${t('Linhas de cálculo')}${ajuda('Valores originais da engine, sem ajuste dos índices.\nPasse o mouse num lance para ver a posição numa janela e clique para fixá-la. Clique no resto da linha para ver a variante no tabuleiro principal.')}${S.engines&&S.engines.referencia?' · '+S.engines.referencia:''} · ${t('profundidade {d}',{d:cfg.depth})} <button class="chip fixa-linhas ${cfg.fixaLinhas?'on':''}" title="${esc(t('Mostra no tabuleiro, em laranja, os melhores lances de todas as linhas (o primeiro mais forte); clique de novo para soltar'))}">${t('📌 Fixar lances')}</button></h3><table class="lin"><tr><th>#</th><th>${t('Lance')}</th><th>${t('Aval. (brancas)')}</th><th title="${esc(t('Chance de acerto: probabilidade de um jogador desse nível (rating ~{n}, modelo Maia) escolher este lance',{n:mn.replace('~','')}))}">${t('Acerto')} ⓘ</th><th>${t('Variante')}</th></tr>`;
+  let h=`<h3>${t('Linhas de cálculo')}${ajuda('Valores originais da engine, sem ajuste dos índices.\nPasse o mouse num lance para ver a posição numa janela e clique para fixá-la. Clique no resto da linha para ver a variante no tabuleiro principal.')}${S.engines&&S.engines.referencia?' · '+S.engines.referencia:''} · ${t('profundidade {d}',{d:(S.rows[S.cur]||{}).prof||cfg.depth})} <button class="chip fixa-linhas ${cfg.fixaLinhas?'on':''}" title="${esc(t('Mostra no tabuleiro, em laranja, os melhores lances de todas as linhas (o primeiro mais forte); clique de novo para soltar'))}">${t('📌 Fixar lances')}</button></h3><table class="lin"><tr><th>#</th><th>${t('Lance')}</th><th>${t('Aval. (brancas)')}</th><th title="${esc(t('Chance de acerto: probabilidade de um jogador desse nível (rating ~{n}, modelo Maia) escolher este lance',{n:mn.replace('~','')}))}">${t('Acerto')} ⓘ</th><th>${t('Variante')}</th></tr>`;
   L.forEach((l,i)=>{const jog=l.san===row.move;
     h+=`<tr data-uci="${l.uci}" data-pv="${esc(l.pv.join(','))}" data-eng="${esc((S.engines&&S.engines.referencia)||'engine')}"><td>${i+1}</td><td><b>${l.san}</b>${jog?` <span class="mut">${t('▶ jogado')}</span>`:''}</td><td>${ev(l.cp,l.mate)}</td>
     <td><span class="hb" style="width:${Math.round(l.p_humano*60)}px"></span>${Math.round(l.p_humano*100)}%</td><td class="pv">${pvClic(row.fen,l.pv)}</td></tr>`});
@@ -703,7 +705,7 @@ function interpHtml(row){
   const ant=row.ant,lado=row.side==='B'?t('brancas'):t('pretas');
   const mot=row.motivos?row.motivos.split(' | '):[];
   let h=`<div class="ih"><span class="badge" style="background:${BANDA_COR(row.indice)}">${row.faixa} · ${Math.round(row.indice)}%</span>${ajuda('Chance de Acerto: probabilidade de o jogador, com o seu nível de rating, escolher um lance adequado nesta posição.\n• Base: a engine identifica os lances adequados (os que quase não pioram a posição) e o modelo Maia, no nível do jogador, estima a probabilidade de ele escolher cada um deles.\n• Ajustes: teoria de abertura e mate curto elevam o valor; cálculo muito profundo o reduz; finais técnicos impõem um limite.\n• Calibração com partidas reais, que também considera o rating.\n• A divergência entre engines só reduz o valor se estiver ativada. O tempo de relógio é uma leitura à parte e não altera este valor.')}
-    <span class="mut">${t('Vez das {lado}',{lado})}${row.rating?' · '+t('rating {r}',{r:row.rating}):''}${row.tempo_restante!=null?` · ⏱ <span data-rv="${row.side}" data-fixo="${row.tempo_restante}">${fmtRel(row.tempo_restante)}</span>`:''}</span></div>
+    <span class="mut">${t('Vez das {lado}',{lado})}${row.rating?' · '+t('rating {r}',{r:row.rating}):''}${row.prof?' · '+t('profundidade {n}',{n:row.prof})+(S.aprofundando&&cfg.fundo?' · '+t('calculando mais…'):'')+ajuda('Profundidade em que a engine calculou esta posição.\nCom a análise pronta (ou, ao vivo, esperando o próximo lance), ficar 3 segundos numa posição faz a engine recalcular esta e a anterior, de 2 em 2 níveis. A avaliação, as linhas e a nota do último lance podem mudar.\nDá para desligar em “Aparência e disposição”.'):''}${row.tempo_restante!=null?` · ⏱ <span data-rv="${row.side}" data-fixo="${row.tempo_restante}">${fmtRel(row.tempo_restante)}</span>`:''}</span></div>
     <p class="ires">${row.resumo}</p>`;
   if(row.critico)h+=`<div class="critico"><b>⚠ ${row.critico.titulo}</b>${ajuda('Momento crítico: só um lance resolve a posição e ele não é óbvio, ou o lance jogado muda o rumo da partida. Teoria de abertura, lance forçado e posição já decidida ficam de fora.')}<div>${row.critico.texto}</div></div>`;
   if(mot.length||row.fonte_final==='estimado')h+=`<div class="kv"><span class="k">${t('Por quê')}${ajuda('Os fatores que mais pesaram na chance de acerto desta posição.\n“Lances praticamente iguais” são os que ficam muito perto do melhor: no máximo 3 pontos numa escala de 0 a 100 de chance de vitória, calculada da avaliação da engine (não vem de estatística de partidas). A engine calcula 5 linhas; por isso o texto diz “pelo menos 5” quando todas são boas.\nNa mesma escala: “um pouco pior” perde menos de 5 pontos; “claramente pior”, menos de 10; “bem pior”, menos de 20; “muito pior”, 20 ou mais.')}</span><div class="v"><ul class="mot">${mot.map(m=>`<li>${m}</li>`).join('')}${row.fonte_final==='estimado'?`<li class="mut">${t('Final estimado pela engine (tablebase indisponível).')}</li>`:''}</ul></div></div>`;
@@ -953,6 +955,7 @@ function grafico(){desenhaNumeros();
 
 /* ---------- desenho geral ---------- */
 function desenha(){
+  avisaFoco();
   if($('#popvar')&&pvLance!==S.cur)fechaVariante();
   mostraAbertura();
   const row=S.rows[S.cur];
@@ -1026,7 +1029,7 @@ function vai(i){V=null;foco2=false;const n=totalPos();if(!n)return;
 async function api(u,corpo){const r=await fetch(u,corpo?{method:'POST',headers:{'Content-Type':'application/json','X-Lang':LANG},body:JSON.stringify(corpo)}:{headers:{'X-Lang':LANG}});return r.json()}
 function status(x){$('#status').innerHTML=x}
 async function inicia(fonte){   // começa a analisar a partida já carregada (mantém o tabuleiro e a posição atual)
-  if(S.timer)clearInterval(S.timer);V=null;V2=null;S.viuAberta=false;S.fimAvisado=false;S.rows=[];S.numeros=null;S.estado='analisando';S.estadoAnt='';S.atual=null;S.decorrido=null;S.pedido=null;S.chave='';S._ult=null;S.versao=0;S.avisoPly=null;S._barras=null;S.alvo=totalPos();
+  if(S.timer)clearInterval(S.timer);S.timer=null;V=null;V2=null;S.viuAberta=false;S.fimAvisado=false;S.rows=[];S.numeros=null;S.estado='analisando';S.estadoAnt='';S.atual=null;S.decorrido=null;S.pedido=null;S.chave='';S._ult=null;S.versao=0;S.avisoPly=null;S._barras=null;S.alvo=totalPos();
   S.live=!!fonte.ao_vivo&&fonte.tipo!=='pgn';$('#seguir').checked=S.live;desenha();
   status(t('Iniciando análise… (a primeira posição leva alguns segundos)'));
   const r=await api('/api/job',{fonte,depth:cfg.depth,lang:LANG});S.job=r.id;poll();S.timer=setInterval(poll,800);
@@ -1038,7 +1041,7 @@ function textoSalvas(d){   // o que já está salvo desta partida (a análise sa
 }
 async function carrega(fonte){   // abre a partida SEM analisar: dá para navegar pelos lances na hora
   if(S.job){try{await api('/api/parar',{id:S.job})}catch(e){}}
-  if(S.timer)clearInterval(S.timer);S.job=null;S.rows=[];S.numeros=null;S.estado='';V=null;V2=null;S.fonte=fonte;S.chave='';S._ult=null;S.ultAviso='';S.avisoPly=null;S.live=!!fonte.ao_vivo&&fonte.tipo!=='pgn';
+  if(S.timer)clearInterval(S.timer);S.timer=null;S.job=null;S.rows=[];S.numeros=null;S.estado='';V=null;V2=null;S.fonte=fonte;S.chave='';S._ult=null;S.ultAviso='';S.avisoPly=null;S.live=!!fonte.ao_vivo&&fonte.tipo!=='pgn';
   status(t('Carregando partida…'));
   clearInterval(S.liveTimer);
   let d;try{d=await api('/api/partida',{fonte})}catch(e){status(t('Erro: {e}',{e:String(e)}));return false}
@@ -1094,20 +1097,24 @@ async function carregaExemplo(){
   $('#pgn').value=d.pgn;await carrega({tipo:'pgn',pgn:d.pgn,jogo:0});
   status(t('Exemplo recente: {x}. Navegue com ◀ ▶ e clique em “▶ Analisar”.',{x:t(d.titulo)}));
 }
+/* diz ao programa que posição está na tela: parado nela, ele calcula mais fundo; os pedidos de atualização voltam enquanto isso durar */
+function avisaFoco(){
+  if(!S.job)return;const pos=cfg.fundo?S.cur:null,chave=S.job+':'+pos;if(chave===S.focoEnviado)return;S.focoEnviado=chave;
+  api('/api/foco',{id:S.job,pos}).then(()=>{if(pos!==null&&S.job&&!S.timer)S.timer=setInterval(poll,800)}).catch(()=>{S.focoEnviado=null})}
 async function poll(){
   if(!S.job)return;let d;try{d=await api(`/api/job?id=${S.job}&desde=${S.rows.length}&v=${S.versao||0}`)}catch(e){return}
-  if(d.erro){status(t('Erro: {e}',{e:d.erro}));clearInterval(S.timer);return}
+  if(d.erro){status(t('Erro: {e}',{e:d.erro}));clearInterval(S.timer);S.timer=null;return}
   const antes=S.rows.length,curAntes=S.cur,tinha=totalPos();
   const atrasada=!!(S.live&&S.pre&&d.fens&&d.fens.length&&d.fens.length<S.pre.fens.length&&d.fens.every((x,k)=>x===S.pre.fens[k]));   // a tela já sabe de lances que a análise ainda não buscou
   (d.mudadas||[]).forEach(r=>{S.rows[r.idx]=r});d.rows.forEach((r,k)=>S.rows[d.desde+k]=r);S.versao=d.versao;S.estado=d.estado;S.engines=d.engines;
   if(!atrasada){S.info=d.info||{};S.lances=d.lances||S.lances;S.esperado=d.esperado||S.esperado}
-  S.numeros=d.numeros||null;S.atual=d.atual;S.decorrido=d.decorrido;
+  S.numeros=d.numeros||null;S.atual=d.atual;S.decorrido=d.decorrido;S.aprofundando=!!d.aprofundando;
   if(!atrasada&&d.fens&&d.fens.length)S.pre={info:d.info||{},lances:d.lances,fens:d.fens,ucis:d.ucis,aberturas:d.aberturas||[]};   // lances novos de partidas ao vivo
   if(totalPos()&&$('#seguir').checked&&!V&&(S.rows.length||(S.live&&!recuperando())))S.cur=ultimaPos();   // marcado: vai com a análise; no ao vivo já alcançado, o lance entra assim que sai
   const i=S.info;const jog=i.White?`<b>${esc(i.White)}</b> ${i.WhiteElo||''} — <b>${esc(i.Black)}</b> ${i.BlackElo||''} · ${descPartida(i)}`:'';
   const vivo='';const np=S.rows.length;
   status(`${vivo}${jog} · ${np===1?t('1 posição analisada'):t('{n} posições analisadas',{n:np})} · ${t(d.estado)}${d.aviso?' · '+d.aviso:''}${d.salva==='mundial'?' · 💾 '+t('análise do Mundial salva'):d.salva==='falhou'?' · ⚠ '+t('não consegui salvar a análise'):''}`);
-  const chave=[d.versao,d.estado,(d.lances||[]).length,d.esperado,d.atual,S.cur,V?1:0].join('|');
+  const chave=[d.versao,d.estado,S.aprofundando?1:0,(d.lances||[]).length,d.esperado,d.atual,S.cur,V?1:0].join('|');
   if(chave!==S.chave){S.chave=chave;desenha()}else desenhaProg();   // só redesenha se algo mudou: a rolagem fica livre
   const chegou=S.live&&chegouLance(tinha);                                       // lance novo ao vivo: toca quando ele aparece
   if(!chegou)somAoAcompanhar(curAntes,antes,S.rows.length-antes);
@@ -1116,7 +1123,7 @@ async function poll(){
   if(S.live&&res==='*')S.viuAberta=true;                                        // esta análise acompanhou a partida em andamento
   if(S.live&&S.viuAberta&&!S.fimAvisado&&decidida(res)){S.fimAvisado=true;avisaFim(res,chegou)}   // assim que o resultado sai, sem esperar a análise
   S.estadoAnt=d.estado;
-  if(['fim','erro','parado'].includes(d.estado))clearInterval(S.timer);
+  if(!d.aprofundando&&['fim','erro','parado'].includes(d.estado)){clearInterval(S.timer);S.timer=null}
 }
 /* ---------- aviso de lance ao vivo ---------- */
 /* som de peça pousando no tabuleiro ("feltro suave"), gerado por código: sem arquivos de áudio. Captura = dois toques; xeque, mate e empate têm um alerta próprio. */

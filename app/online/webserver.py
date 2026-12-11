@@ -17,6 +17,7 @@ from indice import inicial, pipeline, relogio, relatorio, precisao
 from indice.aberturas import nomes as nomes_abertura
 from indice.core import analyse, win_pct
 from indice.manobras import manobras
+from indice import aprofunda
 from indice.explica import explicar_subida, texto_repeticao
 from indice.i18n import set_lang, T
 from indice.posicional import destaques as destaques_posicao
@@ -191,6 +192,7 @@ def push_row(job, raw, i):
         if raw.get("move") is None and res in ("1-0", "0-1", "1/2-1/2"):      # partida encerrada: não há lance a escolher
             row["motivos"] = T("f.encerrada", r=res)
     row["idx"] = i
+    if not raw.get("terminal"): row["prof"] = raw.get("prof", int(job["depth"]))
     row["repeticao_texto"] = texto_repeticao(job.get("fens") or [], job.get("lances") or [], i)
     row["ant"] = _ant(job["rows"][i - 1], _subida(job, i) or "") if i > 0 and i - 1 < len(job["rows"]) else None
     if i < len(job["rows"]): job["rows"][i] = row
@@ -206,6 +208,55 @@ def traduz_job(job, lang):
     set_lang(lang); job["lang"] = lang
     for i, raw in enumerate(list(job["raws"])): push_row(job, raw, i)
     if job["estado"] in ("fim", "ao vivo"): anota_manobras(job)
+
+
+PROF_MAX = 22      # a engine do navegador é mais lenta que a do programa
+
+
+def corta(job):
+    """Interrompe o cálculo extra em andamento (a engine do navegador é uma só)."""
+    if job.get("fundo") and not job.get("cortado"):
+        job["cortado"] = True; js.window.sfParar()
+
+
+async def calcula_fundo(job):
+    """Com a engine livre (partida pronta, ou ao vivo esperando lance), aprofunda a posição em que a pessoa parou."""
+    livre = lambda: job["estado"] in ("fim", "ao vivo", "parado") and job.get("atual") is None
+    try:
+        while not job.get("morto"):
+            foco = job.get("foco")
+            alvo = (aprofunda.proxima(job["raws"], foco[0], int(job["depth"]), PROF_MAX)
+                    if foco and livre() and time.time() - foco[1] >= aprofunda.ESPERA else None)
+            if not alvo: await asyncio.sleep(0.4); continue
+            k, d = alvo; raw = job["raws"][k]; b = chess.Board(raw["fen"])
+            job["fundo"], job["cortado"] = True, False
+            r = await motor(b.fen(), len(raw["cands"]), d)
+            cands, pvs = [], []
+            for i in r["linhas"]:
+                cands.append((b.san(chess.Move.from_uci(i["pv"][0])), i["cp"], i["mate"]))
+                pvs.append(dict(uci=i["pv"][0], pv=_linha_de(b, i), pv_uci=i["pv"][:pipeline.PV_GUARDADA]))
+            stable, melhor = None, r["linhas"][0]["pv"][0]
+            for n in sorted((int(x) for x in r["bestAt"]), reverse=True):
+                if r["bestAt"][str(n)] != melhor: break
+                stable = n
+            jog, pvj = raw.get("jogado"), raw.get("pv_jogado")
+            if raw.get("move") is not None and not job["cortado"]:
+                j = next((n for n, c in enumerate(cands) if c[0] == raw["move"]), None)
+                if j is not None: jog, pvj = [cands[j][1], cands[j][2]], pvs[j]["pv_uci"]
+                else:
+                    x = await motor_jogado(b.fen(), raw["uci"], d); jog, pvj = [x["cp"], x["mate"]], x["pv"][:pipeline.PV_GUARDADA]
+            job["fundo"] = False
+            if job["cortado"] or job.get("foco") is not foco or job.get("morto"): continue     # interrompido: resultado incompleto
+            atual = job["raws"][k] if k < len(job["raws"]) else None
+            if not atual or atual["fen"] != raw["fen"] or atual.get("move") != raw.get("move"): continue
+            linhas = pipeline.montar_linhas(b, cands, pvs, politica(cands, raw.get("rating")))
+            job["raws"][k] = dict(atual, cands=cands, linhas=linhas, depth_stable=stable, jogado=jog, pv_jogado=pvj, prof=d)
+            for n in (k, k + 1):
+                if n < len(job["raws"]) and n < len(job["rows"]): push_row(job, job["raws"][n], n)
+            anota_manobras(job)
+    except Exception as e:
+        job["fundo"] = False; job["fundo_erro"] = repr(e)
+        print("cálculo extra:", repr(e))
 
 
 async def rodar_job(job):
@@ -246,6 +297,7 @@ async def rodar_job(job):
                     raw = dict(fen=b.fen(), move=None, terminal=True, rating=rt[side], tempo=tempos[i])
                     raws.append(raw); push_row(job, raw, i); job["atual"] = None
                     continue
+                corta(job)
                 raw = await colher(b, lance, rt[side], depth, 5, em_livro, tempos[i])
                 if em_livro: em_livro = bool(raw["book_games"] and raw["book_games"] >= 20)
                 raws.append(raw); push_row(job, raw, i); job["atual"] = None
@@ -258,7 +310,8 @@ async def rodar_job(job):
                     j = next((k for k, (s_, c_, m_) in enumerate(raws[i]["cands"]) if s_ == san), None)
                     if j is not None: jog, pvj = [raws[i]["cands"][j][1], raws[i]["cands"][j][2]], raws[i]["linhas"][j].get("pv_uci")
                     else:
-                        x = await motor_jogado(b.fen(), m.uci(), depth); jog, pvj = [x["cp"], x["mate"]], x["pv"][:pipeline.PV_GUARDADA]
+                        corta(job)
+                        x = await motor_jogado(b.fen(), m.uci(), raws[i].get("prof", depth)); jog, pvj = [x["cp"], x["mate"]], x["pv"][:pipeline.PV_GUARDADA]
                     raws[i]["tempo"] = tempos[i]
                     raws[i].update(move=san, uci=m.uci(), jogado=jog, pv_jogado=pvj)
                     b2 = b.copy(); b2.push(m); raws[i]["fen_depois"] = b2.fen()
@@ -284,6 +337,7 @@ def novo_job(fonte, depth, lang):
                engines={}, lances=[], esperado=0, atual=None, atual_ini=0.0, fens=[], ucis=[], lang=lang, raws=[])
     JOBS[jid] = job
     asyncio.ensure_future(rodar_job(job))
+    asyncio.ensure_future(calcula_fundo(job))
     return job
 
 
@@ -322,7 +376,9 @@ async def handle(metodo, caminho, query_json, corpo_json, lang):
             try: return _ok(await partida(body["fonte"]))
             except Exception as e: return _ok({"erro": str(e)})
         if caminho == "/api/job" and metodo == "POST":
-            for j in JOBS.values(): j["parar"] = True
+            for j in JOBS.values():
+                j["parar"] = j["morto"] = True
+                corta(j)
             js.sfParar()
             job = novo_job(body["fonte"], int(body.get("depth", 14)), body.get("lang", lang or "pt"))
             return _ok({"id": job["id"]})
@@ -332,10 +388,17 @@ async def handle(metodo, caminho, query_json, corpo_json, lang):
             desde = max(0, int(q.get("desde", 0)) - 1); v = int(q.get("v", -1))
             mudadas = [r for r in job["rows"][:desde] if r.get("_v", 0) > v] if v >= 0 else []
             return _ok(dict(estado=job["estado"], aviso=job["aviso"], info=job["info"], engines=job["engines"], total=len(job["rows"]),
-                            versao=job["versao"], desde=desde, rows=job["rows"][desde:], mudadas=mudadas, lances=job["lances"],
+                            versao=job["versao"], aprofundando=aprofunda.pendente(job, PROF_MAX), desde=desde, rows=job["rows"][desde:], mudadas=mudadas, lances=job["lances"],
                             esperado=job["esperado"], fens=job["fens"], ucis=job["ucis"], aberturas=job.get("aberturas") or [],
                             numeros=precisao.numeros(job["rows"], job.get("raws"), len(job["lances"])),
                             atual=job["atual"], decorrido=(None if job["atual"] is None else round(time.time() - job["atual_ini"], 1))))
+        if caminho == "/api/foco":
+            j = JOBS.get(body.get("id"))
+            if j:
+                p = body.get("pos")
+                if p is None: j["foco"] = None; corta(j)
+                elif not j.get("foco") or j["foco"][0] != int(p): j["foco"] = (int(p), time.time()); corta(j)
+            return _ok({"ok": True})
         if caminho == "/api/parar":
             job = JOBS.get(body.get("id"))
             if job: job["parar"] = True

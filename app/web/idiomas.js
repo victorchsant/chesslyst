@@ -225,7 +225,8 @@ window.EN_DICT = {
   'Variante inválida: {e}': 'Invalid variation: {e}',
   /* ---- fontes ---- */
   'Cole um PGN primeiro.': 'Paste a PGN first.',
-  'Em andamento / agendados': 'In progress / scheduled', 'Recentes': 'Recent',
+  'Em andamento / agendados (principais primeiro)': 'In progress / scheduled (top events first)', 'Recentes (mais novos primeiro)': 'Recent (newest first)',
+  'Resultados da busca (mais novos primeiro)': 'Search results (newest first)',
   'falha ao consultar o Lichess': 'could not reach Lichess',
   'finalizada': 'finished', 'futura': 'upcoming', 'iniciada': 'started',
   '● ao vivo': '● live', 'início {x}': 'starts {x}',

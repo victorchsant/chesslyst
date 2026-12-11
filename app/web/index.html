@@ -356,7 +356,7 @@ html[data-tema="claro"] .janela{box-shadow:0 16px 48px #0003}
 <div class="janela" id="jan-sobre" hidden><div class="jan-tit"><span>Sobre o Chesslyst</span><button class="jan-x" title="Fechar (Esc)">✕</button></div><div class="jan-corpo"><div class="sobre">
   <h2>Chesslyst</h2>
   <p class="mut">Chance de acerto no xadrez</p>
-  <div class="kv"><span class="k">Versão</span><div class="v">0.4.1</div></div>
+  <div class="kv"><span class="k">Versão</span><div class="v">0.4.2</div></div>
   <div class="kv"><span class="k">Desenvolvedor</span><div class="v">Víctor Chaves Santos</div></div>
   <div class="kv"><span class="k">Desenvolvido com</span><div class="v">Claude (Anthropic)</div></div>
   <div class="kv"><span class="k">Modelo</span><div class="v">Claude Sonnet 5.5</div></div>
@@ -812,7 +812,7 @@ function marcaFixo(){$$('.rw[data-d]').forEach(e=>e.classList.toggle('fixo',chav
 document.addEventListener('mouseover',e=>{const r=e.target.closest&&e.target.closest('.rw[data-d]');if(r)mostraDest(r.dataset.d);
   const m=e.target.closest&&e.target.closest('.mc');if(!m||lanceDeVariante(e))return;   // negrito da interpretação: marca no tabuleiro a(s) casa(s) ou o item citado
   if(m.dataset.i){mostraDest(m.dataset.i);return}
-  const c=(m.dataset.c||'').split(',').filter(Boolean),s=m.dataset.s;if(c.length){destAtual=null;repinta({casas:c.map(q=>[q,m.dataset.l||'B',m.dataset.t||'anel']),setas:s?[[s.slice(0,2),s.slice(2,4),m.dataset.l||'B']]:[],forca:true})}});
+  const c=(m.dataset.c||'').split(',').filter(Boolean),s=m.dataset.s;if(c.length){destAtual=null;repinta({casas:c.map(q=>[q,m.dataset.l||'B',m.dataset.t||'anel']),setas:s?s.split(',').map(u=>[u.slice(0,2),u.slice(2,4),m.dataset.l||'B']):[],forca:true})}});
 document.addEventListener('mouseout',e=>{const m=e.target.closest&&e.target.closest('.mc');if(m&&!(e.relatedTarget&&m.contains(e.relatedTarget)))limpaDest()});
 document.addEventListener('mouseout',e=>{const r=e.target.closest&&e.target.closest('.rw[data-d]');if(r&&!(e.relatedTarget&&r.contains(e.relatedTarget)))limpaDest()});
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.solta-fixos')){destFixos=[];destAtual=null;marcaFixo();repinta();return}
@@ -1196,13 +1196,19 @@ $('#b-ex').onclick=carregaExemplo;
 $('#b-lichess').onclick=()=>{const id=$('#lid').value.trim();if(!id)return;carrega({tipo:'lichess',id,ao_vivo:$('#lvivo').checked})};
 /* cada nova escolha invalida os pedidos anteriores: uma resposta atrasada (torneio grande demora mais) é ignorada */
 const PED={tour:0,rod:0,jogos:0};
+const diaMes=(x,ano)=>new Date(x).toLocaleDateString(LANG==='pt'?'pt-BR':'en-US',ano?{day:'2-digit',month:'2-digit',year:'2-digit'}:{day:'2-digit',month:'2-digit'});
+const periodo=D=>{if(!D||!D.length)return '';const a=D[0],b=D[D.length-1];return ' · '+(diaMes(a,1)===diaMes(b,1)?diaMes(a,1):diaMes(a,new Date(a).getFullYear()!==new Date(b).getFullYear())+' – '+diaMes(b,1))};
 async function listaTour(){
   const meu=++PED.tour;PED.rod++;PED.jogos++;$('#sel-rod').innerHTML='';$('#jogos').innerHTML='';
   $('#sel-tour').innerHTML=`<option value="">${t('carregando…')}</option>`;
-  try{const d=await api('/api/transmissoes?q='+encodeURIComponent($('#busca').value.trim()));
+  const busca=$('#busca').value.trim();
+  try{const d=await api('/api/transmissoes?q='+encodeURIComponent(busca));
     if(meu!==PED.tour)return;
-    const o=(L,nm)=>L.length?`<optgroup label="${nm}">`+L.map(x=>`<option value="${x.id}">${x.nome}</option>`).join('')+'</optgroup>':'';
-    $('#sel-tour').innerHTML=o(d.ao_vivo,t('Em andamento / agendados'))+o(d.recentes,t('Recentes'));
+    const o=(L,nm)=>L.length?`<optgroup label="${nm}">`+L.map(x=>`<option value="${x.id}">${x.nome}${periodo(x.datas)}</option>`).join('')+'</optgroup>':'';
+    const ini=x=>(x.datas||[])[0]||0,fim=x=>(x.datas||[]).slice(-1)[0]||0,novos=(a,b)=>fim(b)-fim(a)||ini(b)-ini(a);
+    // a ordem fica escrita no próprio grupo: sem ela, a lista do Lichess parece embaralhada
+    $('#sel-tour').innerHTML=busca?o([...d.ao_vivo,...d.recentes].sort(novos),t('Resultados da busca (mais novos primeiro)')):
+      o([...d.ao_vivo].sort((a,b)=>(b.tier||0)-(a.tier||0)||ini(b)-ini(a)),t('Em andamento / agendados (principais primeiro)'))+o([...d.recentes].sort(novos),t('Recentes (mais novos primeiro)'));
     if($('#sel-tour').options.length)listaRodadas()}catch(e){if(meu===PED.tour)$('#sel-tour').innerHTML=`<option value="">${t('falha ao consultar o Lichess')}</option>`}
 }
 async function listaRodadas(){
@@ -1212,7 +1218,7 @@ async function listaRodadas(){
   if(!Array.isArray(R)){$('#sel-rod').innerHTML='';$('#jogos').innerHTML=`<div class="mut">${t('falha ao consultar o Lichess')}</div>`;return}
   const agora=Date.now(),fmt=x=>new Date(x).toLocaleString(LANG==='pt'?'pt-BR':'en-US',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   const estado=r=>r.ao_vivo?'ao vivo':r.finalizada?'finalizada':(r.inicio&&r.inicio>agora?'futura':'iniciada');
-  $('#sel-rod').innerHTML=R.map(r=>{const e=estado(r);return `<option value="${r.id}" data-vivo="${e==='ao vivo'||e==='iniciada'?1:0}">${r.nome} — ${e==='ao vivo'?t('● ao vivo'):e==='futura'?t('início {x}',{x:fmt(r.inicio)}):t(e)}</option>`}).join('');
+  $('#sel-rod').innerHTML=R.map(r=>{const e=estado(r);return `<option value="${r.id}" data-vivo="${e==='ao vivo'||e==='iniciada'?1:0}">${r.nome}${r.inicio&&e!=='futura'?' · '+diaMes(r.inicio,1):''} — ${e==='ao vivo'?t('● ao vivo'):e==='futura'?t('início {x}',{x:fmt(r.inicio)}):t(e)}</option>`}).join('');
   let k=R.findIndex(r=>estado(r)==='ao vivo');
   if(k<0){k=R.map(r=>['iniciada','finalizada'].includes(estado(r))).lastIndexOf(true);if(k<0)k=0}
   $('#sel-rod').selectedIndex=k;listaJogos();
@@ -1223,7 +1229,7 @@ async function listaJogos(){
   try{const J=await api('/api/rodada?id='+o.value);
     if(meu!==PED.jogos)return;
     if(!Array.isArray(J))throw new Error(J&&J.erro);   // erro do Lichess ou do servidor: não é "rodada sem jogos"
-    $('#jogos').innerHTML=J.length?J.map(j=>`<div data-i="${j.i}">${j.brancas} (${j.elo_b||'?'}) — ${j.pretas} (${j.elo_p||'?'}) · ${j.res||'*'} · ${j.lances===1?t('1 lance'):t('{n} lances',{n:j.lances})}</div>`).join(''):`<div class="mut">${t('Sem jogos nesta rodada ainda.')}</div>`;
+    $('#jogos').innerHTML=J.length?J.map(j=>`<div data-i="${j.i}">${j.brancas} (${j.elo_b||'?'}) — ${j.pretas} (${j.elo_p||'?'}) · ${j.res||'*'}${/^\d{4}\.\d\d\.\d\d$/.test(j.data||'')?' · '+j.data.slice(8)+'/'+j.data.slice(5,7):''} · ${j.lances===1?t('1 lance'):t('{n} lances',{n:j.lances})}</div>`).join(''):`<div class="mut">${t('Sem jogos nesta rodada ainda.')}</div>`;
     $$('#jogos div[data-i]').forEach(d=>d.onclick=()=>carrega({tipo:'rodada',round:o.value,jogo:+d.dataset.i,ao_vivo:$('#rvivo').checked}))}catch(e){if(meu===PED.jogos)$('#jogos').innerHTML=`<div class="mut">${t('falha ao consultar')}</div>`}
 }
 $('#b-busca').onclick=listaTour;$('#sel-tour').onchange=listaRodadas;$('#sel-rod').onchange=listaJogos;

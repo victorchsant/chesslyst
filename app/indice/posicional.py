@@ -202,6 +202,7 @@ def _lado(b, c, fase):
     # --- casas fracas: casas das fileiras 3-5 (relativas) que nenhum peão seu poderá defender
     for fl in range(1, 7):
         for rr in (2, 3, 4):
+            if chess.square(fl, rr if c else 7 - rr) in peoes: continue      # com peão próprio na casa, ninguém a ocupa
             if not any(abs(chess.square_file(p) - fl) == 1 and r(p) < rr for p in peoes): f["casas_fracas"] += 1
     # --- postos avançados: cavalo/bispo em casa avançada, defendido por peão, sem peão adversário que o expulse
     for t, peso in ((chess.KNIGHT, 1.0), (chess.BISHOP, 0.5)):
@@ -573,6 +574,7 @@ def destaques(b: chess.Board, chaves):
             elif chave == "casas_fracas":
                 for fl in range(1, 7):
                     for rr in (2, 3, 4):
+                        if chess.square(fl, rr if c else 7 - rr) in peoes: continue
                         if not any(abs(chess.square_file(p) - fl) == 1 and r(p) < rr for p in peoes):
                             casa(chess.square(fl, rr if c else 7 - rr), c, "tinta")
             elif chave == "postos_avancados":

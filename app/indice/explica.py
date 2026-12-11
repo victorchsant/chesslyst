@@ -102,6 +102,23 @@ def troca_igual(board, move, passos):
     return VAL.get(capturada) is not None and VAL.get(capturada) == VAL.get(board.piece_type_at(move.from_square))
 
 
+def _oferta(board, linha):
+    """Dama ou torre posta para ser tomada por peça de menor valor, num lance sem captura que a engine confirma como bom. -> frase ou None."""
+    mv = chess.Move.from_uci(linha["uci"]); pv = linha.get("pv_uci") or []
+    peca = board.piece_type_at(mv.from_square)
+    if peca not in (chess.QUEEN, chess.ROOK) or board.is_capture(mv) or len(pv) < 3 or not _vale(board, linha): return None
+    b = board.copy(); b.push(mv)
+    toma = chess.Move.from_uci(pv[1])
+    if toma.to_square != mv.to_square or not b.is_capture(toma) or VAL.get(b.piece_type_at(toma.from_square), 100) >= VAL[peca]: return None
+    t = b.copy(); ultima = 0
+    for k, u in enumerate(pv[1:], 1):
+        m = chess.Move.from_uci(u)
+        if t.is_capture(m): ultima = k
+        t.push(m)
+    art = _ART_EN[peca] if lang() == "en" else _ART_PT[peca][0]
+    return T("x.oferta_xeque" if board.gives_check(mv) else "x.oferta", p=art, l=_notacao(b, pv[1:ultima + 1], ultima))
+
+
 def entrega(board, move, seq):
     """O lance captura e é retomado na mesma casa, dando uma peça que vale mais do que a capturada.
     -> (peças dadas, peças tomadas, devolve a qualidade?) contando a troca inteira na casa, ou None."""
@@ -450,7 +467,7 @@ def _linha_engine(board, linha, tomada=None, ditas=None):
     return txt + ("" if txt.endswith(".") else ".")
 
 
-def _ideia(board, melhor, seq_b, mate_b, net_j, eval_antes, permitiu_mate=False, tomada=None):
+def _ideia(board, melhor, seq_b, mate_b, net_j, eval_antes, permitiu_mate=False, tomada=None, perda_b=0):
     """Complemento do 'O melhor era X': o que o melhor lance fazia."""
     if permitiu_mate: return T("x.i_evita_mate")
     if mate_b is not None and mate_b > 0: return T("x.i_mate", n=mate_b)
@@ -464,7 +481,7 @@ def _ideia(board, melhor, seq_b, mate_b, net_j, eval_antes, permitiu_mate=False,
             return T(chave, p=_n_peca(chess.PAWN if board.is_en_passant(m) else board.piece_type_at(m.to_square), 1))
     except ValueError:
         pass
-    if net_j <= -1: return T("x.i_evita")
+    if net_j <= -1 and perda_b > -1: return T("x.i_evita")
     try:
         y = _ideias(board, chess.Move.from_uci(melhor["uci"]))
         if y: return ", " + y[0][2]
@@ -823,6 +840,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
             if (par := entrega(board, move, jog)): return _r(info, "entrega", _frase_entrega("x.entrega", par))
             if eh_troca(board, move, jog): return _r(info, "troca", T("x.troca", p=alvo))
             return _r(info, "captura", T("x.captura", p=alvo))
+        if raw["uci"] == melhor["uci"] and (of := _oferta(board, melhor)): return _r(info, "oferta", of)
         if board.gives_check(move): return _r(info, "xeque", T("x.xeque"))
         ef = _efeito(board, move)
         ef = ef if ef and ef[2] else None          # só efeitos positivos num bom lance
@@ -836,7 +854,7 @@ def explicar_lance(raw, cid, acerto, eval_antes, eval_depois, info=None):
     permitiu = (mate_j is not None and mate_j < 0) or bool(jog["passos"] and _mate_contra(board, raw["pv_jogado"]))
     perdeu_mate = mate_b is not None and mate_b > 0 and (mate_j is None or mate_j <= 0)
     ideia = "" if perdeu_mate and not permitiu else _ideia(board, melhor, best if ganho_confirmado else dict(best, liquido=0, ganhou=[]),
-                                                          mate_b, net_j if perda_confirmada else 0, eval_antes, permitiu, tomada)
+                                                          mate_b, net_j if perda_confirmada else 0, eval_antes, permitiu, tomada, net_b)
     melhor_era = T("x.melhor_era", m=san_melhor, i=ideia)
     ef = _efeito(board, move)
     ef = ef if ef and ef[2] else None

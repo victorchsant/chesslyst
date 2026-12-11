@@ -16,6 +16,7 @@ from pyodide.http import pyfetch
 from indice import inicial, pipeline, relogio, relatorio, precisao
 from indice.aberturas import nomes as nomes_abertura
 from indice.core import analyse, win_pct
+from indice.manobras import manobras
 from indice.explica import explicar_subida, texto_repeticao
 from indice.i18n import set_lang, T
 from indice.posicional import destaques as destaques_posicao
@@ -161,6 +162,24 @@ def _subida(job, i):
     return explicar_subida(raws[i - 1], raws[i]) if 0 < i < len(raws) else None
 
 
+def anota_manobras(job):
+    """Acrescenta ao texto do primeiro e do último passo o caminho que a peça fez. Roda no fim da análise e, ao vivo,
+    a cada volta: o texto de antes é guardado, para o novo substituir o anterior sem repetir."""
+    set_lang(job["lang"])
+    extras = {}
+    for x in manobras(job["rows"], job.get("raws") or [], job.get("fens") or []):
+        extras.setdefault(x["ini"], []).append(x["html_ini"]); extras.setdefault(x["k"], []).append(x["html"])
+    for k, row in enumerate(job["rows"]):
+        base = row.get("_base_texto", row.get("jogada_texto"))
+        if not base: continue
+        novo = " ".join([base] + extras.get(k, []))
+        if novo == row["jogada_texto"]: continue
+        row["_base_texto"] = base; row["jogada_texto"] = novo
+        job["versao"] += 1; row["_v"] = job["versao"]
+        if k + 1 < len(job["rows"]):
+            job["rows"][k + 1]["ant"] = _ant(row, _subida(job, k + 1) or ""); job["rows"][k + 1]["_v"] = job["versao"]
+
+
 def push_row(job, raw, i):
     set_lang(job["lang"])
     if raw.get("terminal"):
@@ -186,6 +205,7 @@ def push_row(job, raw, i):
 def traduz_job(job, lang):
     set_lang(lang); job["lang"] = lang
     for i, raw in enumerate(list(job["raws"])): push_row(job, raw, i)
+    if job["estado"] in ("fim", "ao vivo"): anota_manobras(job)
 
 
 async def rodar_job(job):
@@ -249,7 +269,9 @@ async def rodar_job(job):
             ao_vivo = job["fonte"].get("ao_vivo") and job["fonte"]["tipo"] != "pgn"
             if not ao_vivo and completo: break
             if ao_vivo and completo and (resultado != "*" or board.is_game_over()): break
+            anota_manobras(job)
             job["estado"] = "ao vivo"; await asyncio.sleep(4)
+        if not job["parar"]: anota_manobras(job)
         job["estado"] = "parado" if job["parar"] else "fim"
     except Exception as e:
         job["estado"] = "erro"; job["aviso"] = repr(e)
@@ -336,7 +358,7 @@ async def handle(metodo, caminho, query_json, corpo_json, lang):
                 d = {"active": json.loads(await http_get("https://lichess.org/api/broadcast/search?q=" + urllib.parse.quote(q["q"])))["currentPageResults"], "past": []}
             else:
                 d = {"active": d["active"], "past": d["past"][:12] if isinstance(d["past"], list) else d["past"].get("currentPageResults", [])[:12]}
-            lst = lambda L: [dict(id=x["tour"]["id"], nome=x["tour"]["name"], tier=x["tour"].get("tier")) for x in L]
+            lst = lambda L: [dict(id=x["tour"]["id"], nome=x["tour"]["name"], tier=x["tour"].get("tier"), datas=x["tour"].get("dates") or []) for x in L]
             return _ok({"ao_vivo": lst(d["active"]), "recentes": lst(d["past"])})
         if caminho == "/api/transmissao":
             d = json.loads(await http_get(f"https://lichess.org/api/broadcast/{q['id']}"))
@@ -344,7 +366,7 @@ async def handle(metodo, caminho, query_json, corpo_json, lang):
         if caminho == "/api/rodada":
             gs = parse_jogos(await http_get(f"https://lichess.org/api/broadcast/round/{q['id']}.pgn"))
             return _ok([dict(i=i, brancas=g.headers.get("White"), pretas=g.headers.get("Black"), res=g.headers.get("Result"),
-                             elo_b=g.headers.get("WhiteElo"), elo_p=g.headers.get("BlackElo"), lances=sum(1 for _ in g.mainline_moves())) for i, g in enumerate(gs)])
+                             elo_b=g.headers.get("WhiteElo"), elo_p=g.headers.get("BlackElo"), data=g.headers.get("Date"), lances=sum(1 for _ in g.mainline_moves())) for i, g in enumerate(gs)])
         return _ok({"erro": "não encontrado"}, 404)
     except Exception as e:
         return _ok({"erro": f"{type(e).__name__}: {e}"}, 500)

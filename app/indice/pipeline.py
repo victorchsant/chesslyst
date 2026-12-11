@@ -11,6 +11,7 @@ from . import fontes
 from .core import Candidate, Position, analyse, win_pct, indice_jogada, nome_classe
 from .explica import explicar_lance, explicar_avaliacao, explicar_porque, marca_notacao, tomada_de, posicao_resolvida, peca_solta, e_retomada, retomada_adiada, _notacao
 from .critico import momento_critico
+from .manobras import plano
 from .i18n import T
 from .posicional import indice_posicao, desc_material, analise as analise_posicao, texto_debilidades, texto_postos, texto_rei, texto_pecas
 
@@ -230,7 +231,9 @@ def motivos_do_porque(raw, pos, r, ap):
     """Lista do 'Por quê': os motivos gerais do índice, com a teoria explicada e os motivos concretos da posição."""
     base = [m for m in r.reasons[1:] if m != T("r.teoria")]
     novos = explicar_porque(raw, pos, ap)
-    return novos[:1] + base + novos[1:] if novos and "teoria" in r.flags else base + novos
+    todos = novos[:1] + base + novos[1:] if novos and "teoria" in r.flags else base + novos
+    estrategia = plano(raw)
+    return todos + [estrategia] if estrategia else todos
 
 
 def _unidades_posicao(fen, ecp):

@@ -15,6 +15,7 @@ import chess
 from .critico import estado
 from .focos import fases, fase_de, focos
 from .explica import _mlance, _notacao, _fmt_av, _ideias, _minusc, _lista, _material, _seq
+from .manobras import manobras, na_linha
 from .posicional import mc, peoes_passados, peoes_isolados, peoes_dobrados, bispos_maus
 from .i18n import T, lang
 from .relogio import fmt as fmt_tempo
@@ -182,9 +183,23 @@ def _retoma_anterior(rows, fens, i):
     return antes.is_capture(chess.Move.from_uci(rows[i - 1]["uci"])) and atual.is_capture(chess.Move.from_uci(rows[i]["uci"]))
 
 
+def _promocao_tomada(rows, i):
+    """O lance i promove e a peça nova é capturada logo em seguida: a conta de material só vale depois disso."""
+    if i < 0 or i >= len(rows) or len(rows[i].get("uci") or "") != 5: return False
+    casa = rows[i]["uci"][2:4]
+    for r in rows[i + 1:i + 4]:
+        u = r.get("uci") or ""
+        if u[:2] == casa: return False
+        if u[2:4] == casa: return True
+    return False
+
+
 def _antes_da_troca(rows, fens, i):
     """De onde contar o material: se o lance i só retoma, a conta começa antes da captura que ele responde."""
-    while _retoma_anterior(rows, fens, i): i -= 1
+    while True:
+        if _retoma_anterior(rows, fens, i): i -= 1
+        elif i > 0 and _promocao_tomada(rows, i - 1): i -= 1
+        else: break
     return i
 
 
@@ -255,7 +270,7 @@ def _linha_trecho(rows, fens, a, b, titulo, fase, tipo="trecho", extra="", pensa
     ini, fim = chess.Board(fens[a]), _fim_de(rows, fens, b)
     pecas, saldo = _trocas(chess.Board(fens[_antes_da_troca(rows, fens, a)]), fim)
     estrutura, casas = _estrutura(ini, fim)
-    aberta = _retoma_anterior(rows, fens, b)       # o trecho acaba no meio de uma troca: saldo e estrutura ainda não valem
+    aberta = _retoma_anterior(rows, fens, b) or _promocao_tomada(rows, b - 1)       # o trecho acaba no meio de uma troca: saldo e estrutura ainda não valem
     if aberta: pecas, saldo, estrutura, casas = "", "", "", []
     ideias = _ideias_jogo(rows, fens, a, b, 2 if tipo == "abertura" else 3)
     deslizes = [i for i in range(a, b) if rows[i].get("jogada_classe_id") in FRACAS]
@@ -266,7 +281,7 @@ def _linha_trecho(rows, fens, a, b, titulo, fase, tipo="trecho", extra="", pensa
     par.append(dict(rotulo=T("lv.r_lances"), html=_notacao_jogo(rows, fens, a, b), lances=True, seq=0))
     corpo = " ".join(x for x in (_avaliacao_trecho(rows, a, b) if tipo != "abertura" else "", pecas, saldo) if x)
     if fim.is_checkmate(): corpo = " ".join(x for x in (pecas, T("lv.fim_mate")) if x)
-    if aberta: corpo = " ".join(x for x in (corpo, T("lv.troca_aberta", s=rows[b - 1]["uci"][2:4])) if x)
+    if aberta: corpo = " ".join(x for x in (corpo, T("lv.promo_aberta" if _promocao_tomada(rows, b - 1) else "lv.troca_aberta", s=rows[b - 1]["uci"][2:4])) if x)
     if corpo: par.append(dict(rotulo=T("lv.r_correu"), html=corpo))
     par += [_par_reflexao(rows, fens, i) for i in pensadas if a <= i < b]
     par += _grupo(T("lv.r_ideias"), ideias)
@@ -384,6 +399,15 @@ def _linha_momento(rows, fens, m, antes, tem_variante, fase, pensadas=()):
                 inicial=len(seqs[0]["passos"]) - 1 if seqs and i > a else -1)
 
 
+def _linha_manobra(rows, fens, x, fase, fim=False):
+    """A manobra em dois blocos: antes de começar (a posição de partida com o caminho) e depois de concluída (o que ela conseguiu)."""
+    seq = _sequencia(T("lv.seq_ate"), fens[x["ini"]], [rows[i]["uci"] for i in range(x["ini"], x["k"] + 1) if rows[i].get("uci")])
+    n = x["k"] if fim else x["ini"]
+    return dict(tipo="manobra", i=n, fase=fase, selo=T("fc.f_" + fase) + " · " + T("mn.selo"), titulo=T("mn.no_fim" if fim else "mn.no_inicio", t=x["titulo"]),
+                meta="", fen=x["fen_fim" if fim else "fen"], setas=x["setas_fim" if fim else "setas"], casas=[[c, x["lado"], "tinta"] for c in x["casas"]], ult=[], legenda=[], figura=x["legenda_fig_fim" if fim else "legenda_fig"],
+                paragrafos=[dict(rotulo=T("mn.rotulo"), html=x["html" if fim else "html_ini"], marca=x["marca_fim" if fim else "marca"])], seqs=[seq] if seq else [], inicial=-1, _fim=n)
+
+
 def _cortada(ini, ucis):
     """A linha mostrada para no meio de uma troca (a conta de material dela teve de deixar uma captura de fora)."""
     t = ini.copy(); capturas = 0
@@ -417,10 +441,11 @@ def _linha_variante(rows, raws, fens, m):
     if _cortada(ini, ucis): pecas, saldo, estrutura, casas = "", "", "", []
     par = [_item_variante(T("lv.r_linha"), v["notacao"], v["cor"], 0, m["fen"], ucis)]
     par += _grupo(T("lv.r_ideias"), ideias)
-    for n, outra in enumerate(m["variantes"][1:], 1):
-        par.append(_item_variante(outra["titulo"], outra["notacao"], outra["cor"], n, m["fen"], [q["uci"] for q in outra["passos"]]))
+    if (mn := na_linha(m["fen"], ucis, raws[i].get("tomada"))): par.append(dict(rotulo=T("mn.rotulo"), html=mn["html"], marca=mn["marca"]))
     corpo = " ".join(x for x in (pecas, saldo, estrutura) if x)
     if corpo: par.append(dict(rotulo=T("lv.r_muda"), html=corpo))
+    for n, outra in enumerate(m["variantes"][1:], 1):
+        par.append(_item_variante(outra["titulo"], outra["notacao"], outra["cor"], n, m["fen"], [q["uci"] for q in outra["passos"]]))
     fecho = T("lv.var_aval", a=_fmt_av(melhor["cp"], melhor["mate"]))
     if r.get("jogado_perda") and r["jogado_perda"] >= 5 and i + 1 < len(rows) and _aval(rows[i + 1]):
         fecho += " " + T("lv.var_jogado", m=r["move"], a=(r.get("critico") or {}).get("av_jogado") or _aval(rows[i + 1]))
@@ -459,7 +484,7 @@ def montar_livro(rows, raws, fens, momentos, fim_teoria, abertura, encerrada=Tru
         while k < jogados and _retoma_anterior(rows, fens, k) and not (momentos and momentos[0]["i"] == k): k += 1
         if k >= 4:
             titulo = abertura["titulo"] if abertura else T("fc.f_abertura")
-            linhas.append(_linha_trecho(rows, fens, 0, k, titulo, "abertura", "abertura", abertura["texto"] if abertura else "", pensadas))
+            linhas.append(dict(_linha_trecho(rows, fens, 0, k, titulo, "abertura", "abertura", abertura["texto"] if abertura else "", pensadas), _fim=k - 1))
             ini = k
     com_variante = [m for m in momentos if m["variantes"] and (rows[m["i"]].get("jogado_perda") or 0) >= 10]
     com_variante = {m["i"] for m in sorted(com_variante, key=lambda m: -rows[m["i"]]["jogado_perda"])[:MAX_VARIANTES]}
@@ -491,17 +516,23 @@ def montar_livro(rows, raws, fens, momentos, fim_teoria, abertura, encerrada=Tru
             n1, n2 = chess.Board(fens[x]).fullmove_number, chess.Board(fens[y - 1]).fullmove_number
             titulo = T("lv.t_lances", a=n1, b=n2) if n1 != n2 else T("lv.t_lance", a=n1)
             if ultimo and n_t == len(cortes) - 1: titulo = T("lv.t_desfecho", t=titulo)
-            linhas.append(_linha_trecho(rows, fens, x, y, titulo, fase, pensadas=pensadas))
+            linhas.append(dict(_linha_trecho(rows, fens, x, y, titulo, fase, pensadas=pensadas), _fim=y - 1))
 
     for m in momentos:
         i = m["i"]; antes = ""
         if i - ini >= MIN_TRECHO: trechos(ini, i)
         elif i > ini: antes = _notacao_jogo(rows, fens, ini, i)
-        linhas.append(_linha_momento(rows, fens, m, antes, i in com_variante, fase_de(lista, i), pensadas))
+        linhas.append(dict(_linha_momento(rows, fens, m, antes, i in com_variante, fase_de(lista, i), pensadas), _fim=i))
         if i in com_variante:
-            v = _linha_variante(rows, raws, fens, m); v["fase"] = fase_de(lista, i); linhas.append(v)
+            v = _linha_variante(rows, raws, fens, m); v["fase"] = fase_de(lista, i); v["_fim"] = i; linhas.append(v)
         ini = max(ini, i + 1 if rows[i].get("move") else i)
     if jogados > ini: trechos(ini, jogados, ultimo=encerrada)     # análise pela metade ou partida em curso: ainda não é o desfecho
+    for x in manobras(rows, raws, fens):                     # entram antes do bloco que conta o primeiro passo
+        n = next((n for n, l in enumerate(linhas) if l["_fim"] >= x["ini"]), len(linhas))
+        linhas.insert(n, _linha_manobra(rows, fens, x, fase_de(lista, x["ini"])))
+        n = next((n for n, l in enumerate(linhas) if l["_fim"] >= x["k"] and l["tipo"] != "manobra"), len(linhas) - 1)
+        while n + 1 < len(linhas) and linhas[n + 1]["_fim"] == linhas[n]["_fim"]: n += 1       # depois da variante daquele momento
+        linhas.insert(n + 1, _linha_manobra(rows, fens, x, fase_de(lista, x["k"]), fim=True))
     return [_completa_marcas(l) for l in _sem_repeticao(linhas)]
 
 

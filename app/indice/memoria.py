@@ -84,6 +84,11 @@ class Memoria:
 
     def _mundial(self, headers):
         arq = self.pasta / nome_arquivo(headers)
+        rodada = _val(headers, "Round")
+        if not arq.exists() and rodada:      # a transmissão às vezes passa a numerar "7.1" como "7": é a mesma partida
+            outra = rodada[:-2] if rodada.endswith(".1") else rodada + ".1"
+            irmao = self.pasta / nome_arquivo({**dict(headers), "Round": outra})
+            if irmao.exists(): arq = irmao
         return arq, (_le(arq) if arq.exists() else {})
 
     def _todas(self, headers):

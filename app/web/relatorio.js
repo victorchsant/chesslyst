@@ -257,7 +257,7 @@ function ativaPassadores(raiz, D) {
     linha.addEventListener('mouseover', e => {        // passar o mouse num lance ou casa em negrito marca este tabuleiro
       const m = e.target.closest('.mc'), sobre = el.querySelector('svg.rl-camada'); if (!m || !sobre || !m.dataset.c || m.dataset.f) return;
       const lado = m.dataset.l || 'B', u = m.dataset.s;
-      sobre.innerHTML = rects(m.dataset.c.split(',').map(c => [c, lado, m.dataset.t || 'anel'])) + (u ? setas([[u.slice(0, 2), u.slice(2, 4), CORES[lado] || CORES.B]], el.ocupadas) : '');
+      sobre.innerHTML = rects(m.dataset.c.split(',').map(c => [c, lado, m.dataset.t || 'anel'])) + (u ? setas(u.split(',').map(x => [x.slice(0, 2), x.slice(2, 4), CORES[lado] || CORES.B]), el.ocupadas) : '');
     });
     linha.addEventListener('mouseout', e => { if (e.target.closest('.mc')) { const sobre = el.querySelector('svg.rl-camada'); if (sobre) sobre.innerHTML = ''; } });
     if (!ctl || !seqs.length) return;

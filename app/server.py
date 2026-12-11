@@ -16,6 +16,7 @@ from indice.aberturas import nomes as nomes_abertura
 from indice.explica import explicar_subida, texto_repeticao
 from indice.posicional import destaques as destaques_posicao
 from indice.core import analyse
+from indice.manobras import manobras
 from indice import inicial, relatorio, precisao
 
 from indice.caminhos import RECURSOS, DADOS
@@ -194,7 +195,10 @@ def rodar_job(job):
             ao_vivo = job["fonte"].get("ao_vivo") and job["fonte"]["tipo"] != "pgn"
             if not ao_vivo and completo: break
             if ao_vivo and completo and (resultado != "*" or board.is_game_over()): break
+            with job["lk"]: anota_manobras(job)
             job["estado"] = "ao vivo"; time.sleep(4)
+        if not job["parar"]:
+            with job["lk"]: anota_manobras(job)
         job["estado"] = "parado" if job["parar"] else "fim"
     except Exception as e:
         job["estado"] = "erro"; job["aviso"] = repr(e)
@@ -213,6 +217,24 @@ def _subida(job, i):
     """Texto de 'a avaliação sobe muito' para o lance que levou à posição i (usa a análise das posições i-1 e i)."""
     raws = job.get("raws") or []
     return explicar_subida(raws[i - 1], raws[i]) if 0 < i < len(raws) else None
+
+
+def anota_manobras(job):
+    """Acrescenta ao texto do primeiro e do último passo o caminho que a peça fez. Roda no fim da análise e, ao vivo,
+    a cada volta: o texto de antes é guardado, para o novo substituir o anterior sem repetir."""
+    set_lang(job["lang"])
+    extras = {}
+    for x in manobras(job["rows"], job.get("raws") or [], job.get("fens") or []):
+        extras.setdefault(x["ini"], []).append(x["html_ini"]); extras.setdefault(x["k"], []).append(x["html"])
+    for k, row in enumerate(job["rows"]):
+        base = row.get("_base_texto", row.get("jogada_texto"))
+        if not base: continue
+        novo = " ".join([base] + extras.get(k, []))
+        if novo == row["jogada_texto"]: continue
+        row["_base_texto"] = base; row["jogada_texto"] = novo
+        job["versao"] += 1; row["_v"] = job["versao"]
+        if k + 1 < len(job["rows"]):
+            job["rows"][k + 1]["ant"] = _ant(row, _subida(job, k + 1) or ""); job["rows"][k + 1]["_v"] = job["versao"]
 
 
 def push_row(job, raw, i):
@@ -245,6 +267,7 @@ def traduz_job(job, lang):
     with job["lk"]:
         for i, raw in enumerate(list(job["raws"])):
             push_row(job, raw, i)
+        if job["estado"] in ("fim", "ao vivo"): anota_manobras(job)
 
 
 def partida(fonte):
@@ -339,7 +362,7 @@ class H(BaseHTTPRequestHandler):
                 d = json.loads(http_get("https://lichess.org/api/broadcast/top?page=1"))
                 if q.get("q"): d = {"active": json.loads(http_get("https://lichess.org/api/broadcast/search?q=" + urllib.parse.quote(q["q"])))["currentPageResults"], "past": []}
                 else: d = {"active": d["active"], "past": d["past"][:12] if isinstance(d["past"], list) else d["past"].get("currentPageResults", [])[:12]}
-                lst = lambda L: [dict(id=x["tour"]["id"], nome=x["tour"]["name"], tier=x["tour"].get("tier")) for x in L]
+                lst = lambda L: [dict(id=x["tour"]["id"], nome=x["tour"]["name"], tier=x["tour"].get("tier"), datas=x["tour"].get("dates") or []) for x in L]
                 return self.json({"ao_vivo": lst(d["active"]), "recentes": lst(d["past"])})
             if u.path == "/api/transmissao":
                 d = json.loads(http_get(f"https://lichess.org/api/broadcast/{q['id']}"))
@@ -349,7 +372,7 @@ class H(BaseHTTPRequestHandler):
                 gs = parse_jogos(http_get(f"https://lichess.org/api/broadcast/round/{q['id']}.pgn"))
                 return self.json([dict(i=i, brancas=g.headers.get("White"), pretas=g.headers.get("Black"), res=g.headers.get("Result"),
                                        elo_b=g.headers.get("WhiteElo"), elo_p=g.headers.get("BlackElo"),
-                                       lances=sum(1 for _ in g.mainline_moves())) for i, g in enumerate(gs)])
+                                       data=g.headers.get("Date"), lances=sum(1 for _ in g.mainline_moves())) for i, g in enumerate(gs)])
             if u.path == "/api/variante":
                 try:
                     b = chess.Board(q["fen"]); fens, ucis = [b.fen()], []

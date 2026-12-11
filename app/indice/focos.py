@@ -245,6 +245,13 @@ def _foco_taticas(rows, fens, a, b):
     return dict(id="taticas", nome=T("fc.taticas"), nota=min(100, round(max(p for *_, p in L) + 10)), html="", itens=itens, marca=itens[0]["marca"])
 
 
+def _quando_foi(rows, fens, i, tab):
+    """A posição i é a que ficou depois do lance anterior: diz qual foi."""
+    if i <= 0 or not rows[i - 1].get("move"): return T("fc.depois_de", x=f"{tab.fullmove_number}.")
+    t = chess.Board(fens[i - 1])
+    return T("fc.depois_de", x=f"{t.fullmove_number}{'.' if t.turn else '…'}{rows[i - 1]['move']}")
+
+
 def _foco_rei(rows, fens, a, b):
     melhor = None
     xeques = {True: 0, False: 0}
@@ -261,7 +268,7 @@ def _foco_rei(rows, fens, a, b):
     if indice >= 6:
         k = tab.king(c)
         frases.append(T("fc.rei_pressao", l=_lado(c), k=mc(chess.square_name(k), [chess.square_name(x) for x in [k] + atacadas], _L(c)),
-                        n=tab.fullmove_number, a=_junta([_peca(tab, s) for s in atacantes[:3]]), e=escudo, pe=P(escudo, "fc.peao"), f=fuga, fc_=P(fuga, "pos.casa")))
+                        n=_quando_foi(rows, fens, i, tab), a=_junta([_peca(tab, s) for s in atacantes[:3]]), e=escudo, pe=P(escudo, "fc.peao"), f=fuga, fc_=P(fuga, "pos.casa")))
         if raios: frases.append(T("fc.rei_raiox"))
         casas = [(k, c)]
         zona = [_tinta(x, "D") for x in atacadas]
